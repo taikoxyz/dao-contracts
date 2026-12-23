@@ -58,6 +58,10 @@ clean: ##    Clean the build artifacts
 .PHONY: test
 test: ##          Run unit tests, locally
 	forge test $(VERBOSITY)
+
+.PHONY: test-fork
+test-fork: ##     Run the upgrade on a fork of mainnet (RPC_URL overrides the default endpoint)
+	forge test --match-path "test/fork/*" --fork-url $(or $(strip $(RPC_URL)),mainnet) $(VERBOSITY)
 # forge test --no-match-path $(FORK_TEST_WILDCARD) $(VERBOSITY)
 
 test-coverage: report/index.html ## Generate an HTML coverage report under ./report

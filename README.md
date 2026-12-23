@@ -121,6 +121,29 @@ Given that smart contracts cannot possibly sign or decrypt data, the encryption 
 
 Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-file#encryption-steps) to read more about the encryption architecture.
 
+### Encryption Registry V2
+
+`EncryptionRegistryV2` replaces the registry above on a live DAO, through `SignerList.updateSettings()`. The multisigs and the Signer List stay as they are, since both multisigs resolve who votes for whom through the registry. It keeps the functions, events and errors of the first version and adds:
+- Accounts with code can be appointed. An EOA that retires its ECDSA key (EIP-7851) has code, and the first version rejects it.
+- `setPqPublicKey()` stores an ML-KEM-768 key next to the X25519 one, for the hybrid encryption of the emergency payloads.
+- `requirePqUntil()` lets the DAO accept only the votes of the post-quantum seats that it names, for 365 days at most. It is off until a proposal turns it on, and it fails if fewer than `minSignerListLength` of the named seats are ready. It is suspended while fewer than that remain listed. `minSignerListLength` must not be below the approvals that the multisigs need.
+
+A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold. Other contracts cannot be checked from the registry: they have to be reviewed before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners keeps its vote until the DAO acts. `check()` (below) warns about it.
+
+[PqaiUpgrade.s.sol](./script/PqaiUpgrade.s.sol) deploys the registry and prints the actions of the proposals:
+
+```sh
+# Deploy, and print proposal 1 and its rollback
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --broadcast --verify
+
+# After proposal 1 has been executed: check it and print the state of each seat
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address)" <registry> <condition>
+```
+
+Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, and open proposals keep their approvals.
+
+The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851 and EIP-8151 before deploying. `test/devnet/probe.sh <rpc>` shows how the clients of a network with the fork present such an account.
+
 ### Delegation Wall
 
 A simple helper contract that serves the purpose of storing the IPFS URI's pointing to the delegation profile posted by all candidates. Profiles can be updated by the owner and read by everyone.
@@ -409,6 +432,8 @@ By default, only the DAO can upgrade plugins to newer versions. This requires pa
 ## Testing
 
 See the [test tree](./TEST_TREE.md) file for a visual representation of the implemented tests.
+
+`make test` runs everything that needs no network. `make test-fork` runs the [registry upgrade](#encryption-registry-v2) on a fork of mainnet, with the live contracts, settings and people.
 
 Tests can be described using yaml files. They will be automatically transformed into solidity test files with [bulloak](https://github.com/alexfertel/bulloak).
 
