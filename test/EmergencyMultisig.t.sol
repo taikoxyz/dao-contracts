@@ -57,7 +57,7 @@ contract EmergencyMultisigTest is AragonTest {
     event Executed(uint256 indexed proposalId);
     event Upgraded(address indexed implementation);
 
-    function setUp() public {
+    function setUp() public virtual {
         vm.startPrank(alice);
         vm.warp(1 days);
         vm.roll(100);

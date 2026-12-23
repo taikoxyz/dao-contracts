@@ -59,7 +59,7 @@ contract MultisigTest is AragonTest {
     event Executed(uint256 indexed proposalId);
     event Upgraded(address indexed implementation);
 
-    function setUp() public {
+    function setUp() public virtual {
         vm.startPrank(alice);
 
         builder = new DaoBuilder();

@@ -25,7 +25,7 @@ contract EncryptionRegistryTest is AragonTest {
     event PublicKeySet(address member, bytes32 publicKey);
     event AgentAppointed(address member, address appointedAgent);
 
-    function setUp() public {
+    function setUp() public virtual {
         builder = new DaoBuilder();
         (dao,, multisig,,,, registry,) = builder.withMultisigMember(alice).withMultisigMember(bob).withMultisigMember(
             carol
@@ -296,7 +296,7 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(bytesValue, 0x0000000000000000000000000000000000000000000000000000000000000000);
     }
 
-    function test_ShouldRevertWhenAppointingContracts() public {
+    function test_ShouldRevertWhenAppointingContracts() public virtual {
         address addrValue;
         bytes32 bytesValue;
 

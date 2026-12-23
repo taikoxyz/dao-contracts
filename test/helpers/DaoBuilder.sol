@@ -8,12 +8,16 @@ import {EmergencyMultisig} from "../../src/EmergencyMultisig.sol";
 import {OptimisticTokenVotingPlugin} from "../../src/OptimisticTokenVotingPlugin.sol";
 import {SignerList, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID} from "../../src/SignerList.sol";
 import {EncryptionRegistry} from "../../src/EncryptionRegistry.sol";
+import {EncryptionRegistryV2} from "../../src/EncryptionRegistryV2.sol";
 import {createProxyAndCall} from "../../src/helpers/proxy.sol";
 import {RATIO_BASE} from "@aragon/osx/plugins/utils/Ratio.sol";
 import {TaikoL1Mock, TaikoL1PausedMock, TaikoL1WithOldLastBlock, TaikoL1Incompatible} from "../mocks/TaikoL1Mock.sol";
 import {ITaikoL1} from "../../src/adapted-dependencies/ITaikoL1.sol";
 import {ALICE_ADDRESS, TAIKO_BRIDGE_ADDRESS} from "../constants.sol";
 import {GovernanceERC20Mock} from "../mocks/GovernanceERC20Mock.sol";
+
+/// @dev When this address has code, the DAO's are built with the second version of the registry. It lets a suite run again on it, however many builders its tests create.
+address constant BUILD_WITH_REGISTRY_V2 = address(uint160(uint256(keccak256("BUILD_WITH_REGISTRY_V2"))));
 
 contract DaoBuilder is Test {
     address immutable DAO_BASE = address(new DAO());
@@ -245,7 +249,9 @@ contract DaoBuilder is Test {
             signerList = SignerList(
                 createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
             );
-            encryptionRegistry = new EncryptionRegistry(signerList);
+            encryptionRegistry = BUILD_WITH_REGISTRY_V2.code.length == 0
+                ? new EncryptionRegistry(signerList)
+                : EncryptionRegistry(address(new EncryptionRegistryV2(signerList)));
             dao.grant(address(signerList), address(this), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
             signerList.updateSettings(SignerList.Settings(encryptionRegistry, uint16(signers.length)));
             dao.revoke(address(signerList), address(this), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
