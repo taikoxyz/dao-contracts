@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Test} from "forge-std/Test.sol";
-import {StandardProposalCondition} from "../src/conditions/StandardProposalCondition.sol";
-import {OptimisticTokenVotingPlugin} from "../src/OptimisticTokenVotingPlugin.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
-import {IPermissionCondition} from "@aragon/osx/core/permission/IPermissionCondition.sol";
-import {IProposal} from "@aragon/osx/core/plugin/proposal/IProposal.sol";
-import {RATIO_BASE, RatioOutOfBounds} from "@aragon/osx/plugins/utils/Ratio.sol";
-import {DaoUnauthorized} from "@aragon/osx/core/utils/auth.sol";
+import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
+import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { IPermissionCondition } from "@aragon/osx/core/permission/IPermissionCondition.sol";
+import { IProposal } from "@aragon/osx/core/plugin/proposal/IProposal.sol";
+import { DaoUnauthorized } from "@aragon/osx/core/utils/auth.sol";
+import { RATIO_BASE, RatioOutOfBounds } from "@aragon/osx/plugins/utils/Ratio.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import { Test } from "forge-std/Test.sol";
 
 uint32 constant MIN_DELAY_1 = 1000;
 uint32 constant MIN_DELAY_2 = 5000;
@@ -37,28 +37,36 @@ contract StandardProposalConditionTest is Test {
 
         // Create proposal with enough delay
         IDAO.Action[] memory actions = new IDAO.Action[](1);
-        bytes memory data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        bytes memory data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         bool granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should pass");
 
         // More delay
         votingDuration = MIN_DELAY_1 * 10;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should still pass");
 
         // More delay
         votingDuration = MIN_DELAY_1 * 1000;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should still pass");
 
         // More delay
-        votingDuration = MIN_DELAY_1 * 100000;
+        votingDuration = MIN_DELAY_1 * 100_000;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should still pass");
     }
@@ -69,56 +77,72 @@ contract StandardProposalConditionTest is Test {
 
         // Create proposal with enough delay
         IDAO.Action[] memory actions = new IDAO.Action[](1);
-        bytes memory data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        bytes memory data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         bool granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         votingDuration = MIN_DELAY_1 - 2;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         votingDuration = MIN_DELAY_1 - 20;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         votingDuration = MIN_DELAY_1 / 2;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         votingDuration = MIN_DELAY_1 / 5;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         votingDuration = MIN_DELAY_1 / 50;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         votingDuration = MIN_DELAY_1 / 500;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Zero votingDuration
         votingDuration = 0;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, votingDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
     }
@@ -134,28 +158,36 @@ contract StandardProposalConditionTest is Test {
 
         // Create proposal with enough delay
         IDAO.Action[] memory actions = new IDAO.Action[](1);
-        bytes memory data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        bytes memory data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         bool granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should pass");
 
         // More delay
         voteDuration = MIN_DELAY_2 * 10;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should still pass");
 
         // More delay
         voteDuration = MIN_DELAY_2 * 1000;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should still pass");
 
         // More delay
-        voteDuration = MIN_DELAY_2 * 100000;
+        voteDuration = MIN_DELAY_2 * 100_000;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, true, "Condition should still pass");
     }
@@ -169,56 +201,72 @@ contract StandardProposalConditionTest is Test {
 
         // Create proposal with enough delay
         IDAO.Action[] memory actions = new IDAO.Action[](1);
-        bytes memory data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        bytes memory data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         bool granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         voteDuration = MIN_DELAY_2 - 2;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         voteDuration = MIN_DELAY_2 - 20;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         voteDuration = MIN_DELAY_2 / 2;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         voteDuration = MIN_DELAY_2 / 5;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         voteDuration = MIN_DELAY_2 / 50;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Less delay
         voteDuration = MIN_DELAY_2 / 500;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
 
         // Zero voteDuration
         voteDuration = 0;
 
-        data = abi.encodeCall(OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration));
+        data = abi.encodeCall(
+            OptimisticTokenVotingPlugin.createProposal, ("", actions, 0, voteDuration)
+        );
         granted = condition.isGranted(address(0x0), address(0x0), 0, data);
         assertEq(granted, false, "Condition should not pass");
     }
@@ -242,7 +290,10 @@ contract StandardProposalConditionTest is Test {
     }
 
     function testFuzz_SupportsTheRightInterfaces(bytes4 interfaceId) public view {
-        if (interfaceId == type(IPermissionCondition).interfaceId || interfaceId == type(IERC165).interfaceId) {
+        if (
+            interfaceId == type(IPermissionCondition).interfaceId
+                || interfaceId == type(IERC165).interfaceId
+        ) {
             // Should be true
             assertEq(condition.supportsInterface(interfaceId), true, "Should support it");
             return;

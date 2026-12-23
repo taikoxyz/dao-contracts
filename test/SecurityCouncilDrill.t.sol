@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
-import {AragonTest} from "./base/AragonTest.sol";
-import {SignerList, ISignerList} from "../src/SignerList.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {createProxyAndCall} from "../src/helpers/proxy.sol";
 import "../src/SecurityCouncilDrill.sol";
+import { ISignerList, SignerList } from "../src/SignerList.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { ERC1967Proxy } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
 contract SecurityCouncilDrillTest is AragonTest {
     SecurityCouncilDrill drill;
@@ -21,8 +21,8 @@ contract SecurityCouncilDrillTest is AragonTest {
         vm.startPrank(alice);
 
         DaoBuilder builder = new DaoBuilder();
-        (DAO dao,,,,, SignerList signerList,,) = builder.withMultisigMember(alice).withMultisigMember(bob)
-            .withMultisigMember(carol).withMultisigMember(david).build();
+        (DAO dao,,,,, SignerList signerList,,) = builder.withMultisigMember(alice)
+            .withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david).build();
 
         vm.roll(block.number + 1);
 
@@ -33,12 +33,17 @@ contract SecurityCouncilDrillTest is AragonTest {
         signers[3] = david;
 
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         address impl = address(new SecurityCouncilDrill());
-        address proxy =
-            address(new ERC1967Proxy(impl, abi.encodeCall(SecurityCouncilDrill.initialize, (address(signerList)))));
+        address proxy = address(
+            new ERC1967Proxy(
+                impl, abi.encodeCall(SecurityCouncilDrill.initialize, (address(signerList)))
+            )
+        );
 
         drill = SecurityCouncilDrill(proxy);
     }
@@ -70,7 +75,9 @@ contract SecurityCouncilDrillTest is AragonTest {
         address unauthorizedAddress = vm.addr(0x123);
         uint256 nonce = drill.drillNonce();
         vm.startPrank(unauthorizedAddress);
-        vm.expectRevert(abi.encodeWithSelector(SecurityCouncilDrill.NotAuthorized.selector, unauthorizedAddress));
+        vm.expectRevert(
+            abi.encodeWithSelector(SecurityCouncilDrill.NotAuthorized.selector, unauthorizedAddress)
+        );
         drill.ping(nonce);
     }
 
@@ -78,7 +85,11 @@ contract SecurityCouncilDrillTest is AragonTest {
         drill.start();
         uint256 nonce = drill.drillNonce();
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(SecurityCouncilDrill.DrillNonceMismatch.selector, nonce, nonce + 1));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SecurityCouncilDrill.DrillNonceMismatch.selector, nonce, nonce + 1
+            )
+        );
         drill.ping(nonce + 1);
     }
 
@@ -87,7 +98,9 @@ contract SecurityCouncilDrillTest is AragonTest {
         uint256 nonce = drill.drillNonce();
         vm.startPrank(alice);
         drill.ping(nonce);
-        vm.expectRevert(abi.encodeWithSelector(SecurityCouncilDrill.AlreadyPinged.selector, nonce, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(SecurityCouncilDrill.AlreadyPinged.selector, nonce, alice)
+        );
         drill.ping(nonce);
     }
 

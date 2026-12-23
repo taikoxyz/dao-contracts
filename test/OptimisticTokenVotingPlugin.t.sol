@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {OptimisticTokenVotingPlugin} from "../src/OptimisticTokenVotingPlugin.sol";
-import {IOptimisticTokenVoting} from "../src/interfaces/IOptimisticTokenVoting.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {IPlugin} from "@aragon/osx/core/plugin/IPlugin.sol";
-import {IProposal} from "@aragon/osx/core/plugin/proposal/IProposal.sol";
-import {IMembership} from "@aragon/osx/core/plugin/membership/IMembership.sol";
-import {RATIO_BASE, RatioOutOfBounds} from "@aragon/osx/plugins/utils/Ratio.sol";
-import {DaoUnauthorized} from "@aragon/osx/core/utils/auth.sol";
-import {GovernanceERC20Mock} from "./mocks/GovernanceERC20Mock.sol";
-import {ITaikoL1} from "../src/adapted-dependencies/ITaikoL1.sol";
-import {IERC165Upgradeable} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
-import {IERC1822ProxiableUpgradeable} from
-    "@openzeppelin/contracts-upgradeable/interfaces/draft-IERC1822Upgradeable.sol";
-import {createProxyAndCall} from "../src/helpers/proxy.sol";
+import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
+import { ITaikoL1 } from "../src/adapted-dependencies/ITaikoL1.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
+import { IOptimisticTokenVoting } from "../src/interfaces/IOptimisticTokenVoting.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { GovernanceERC20Mock } from "./mocks/GovernanceERC20Mock.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { IPlugin } from "@aragon/osx/core/plugin/IPlugin.sol";
+import { IMembership } from "@aragon/osx/core/plugin/membership/IMembership.sol";
+import { IProposal } from "@aragon/osx/core/plugin/proposal/IProposal.sol";
+import { DaoUnauthorized } from "@aragon/osx/core/utils/auth.sol";
+import { RATIO_BASE, RatioOutOfBounds } from "@aragon/osx/plugins/utils/Ratio.sol";
+import {
+    IERC1822ProxiableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/interfaces/draft-IERC1822Upgradeable.sol";
+import {
+    IERC165Upgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
 
 contract OptimisticTokenVotingPluginTest is AragonTest {
     DaoBuilder builder;
@@ -41,7 +44,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     event VetoCast(uint256 indexed proposalId, address indexed voter, uint256 votingPower);
     event ProposalExecuted(uint256 indexed proposalId);
     event OptimisticGovernanceSettingsUpdated(
-        uint32 minVetoRatio, uint64 minDuration, uint64 l2AggregationGracePeriod, uint64 l2InactivityPeriod, bool skipL2
+        uint32 minVetoRatio,
+        uint64 minDuration,
+        uint64 l2AggregationGracePeriod,
+        uint64 l2InactivityPeriod,
+        bool skipL2
     );
     event Upgraded(address indexed implementation);
 
@@ -60,15 +67,15 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     function test_ConstructorDisablesInitializers() public {
         optimisticPlugin = new OptimisticTokenVotingPlugin();
 
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 10 days,
-            timelockPeriod: 7 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 10 days,
+                timelockPeriod: 7 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         vm.expectRevert(bytes("Initializable: contract is already initialized"));
         optimisticPlugin.initialize(dao, settings, votingToken, address(taikoL1), taikoBridge);
@@ -76,15 +83,15 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     // Initialize
     function test_InitializeRevertsIfInitialized() public {
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 10 days,
-            timelockPeriod: 7 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 10 days,
+                timelockPeriod: 7 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         vm.expectRevert(bytes("Initializable: contract is already initialized"));
         optimisticPlugin.initialize(dao, settings, votingToken, address(taikoL1), taikoBridge);
@@ -92,20 +99,21 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     function test_InitializeSetsTheRightValues() public {
         // Initial settings
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 7 days,
-            timelockPeriod: 12 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 7 days,
+                timelockPeriod: 12 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         optimisticPlugin = OptimisticTokenVotingPlugin(
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
@@ -117,7 +125,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             uint32 l2AggregationGracePeriod,
             bool skipL2
         ) = optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 10), "Incorrect minVetoRatio()");
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 10), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 10), "Incorrect minVetoRatio");
         assertEq(minDuration, 7 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 12 days, "Incorrect timelockPeriod");
@@ -125,10 +135,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 2 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, false, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different minVetoRatio
         settings.minVetoRatio = uint32(RATIO_BASE / 5);
@@ -136,13 +154,22 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 7 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 12 days, "Incorrect timelockPeriod");
@@ -150,10 +177,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 2 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, false, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different minDuration
         settings.minDuration = 25 days;
@@ -161,14 +196,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 12 days, "Incorrect timelockPeriod");
@@ -176,10 +220,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 2 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, false, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different timelockPeriod
         settings.timelockPeriod = 14 days;
@@ -187,14 +239,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -202,10 +263,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 2 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, false, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different l2InactivityPeriod
         settings.l2InactivityPeriod = 30 minutes;
@@ -213,14 +282,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -228,10 +306,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 2 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, false, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different l2AggregationGracePeriod
         settings.l2AggregationGracePeriod = 5 days;
@@ -239,14 +325,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -254,10 +349,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 5 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, false, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different skipL2
         settings.skipL2 = true;
@@ -265,14 +368,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -280,10 +392,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 5 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, true, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different token with 23 eth supply
         votingToken = new GovernanceERC20Mock(address(dao));
@@ -294,14 +414,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -309,10 +438,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 5 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, true, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 23 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            23 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different taikoL1 contract
         taikoL1 = ITaikoL1(address(0x1234));
@@ -320,14 +457,23 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -335,10 +481,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 5 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, true, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 23 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            23 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()), address(taikoBridge), "Incorrect taikoBridge"
+        );
 
         // Different taikoBridge contract
         address newTaikoBridge = address(0x5678);
@@ -352,9 +506,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
-        assertEq(optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()");
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
+        assertEq(
+            optimisticPlugin.minVetoRatio(), uint32(RATIO_BASE / 5), "Incorrect minVetoRatio()"
+        );
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio");
         assertEq(minDuration, 25 days, "Incorrect minDuration");
         assertEq(timelockPeriod, 14 days, "Incorrect timelockPeriod");
@@ -362,22 +524,32 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(l2AggregationGracePeriod, 5 days, "Incorrect l2AggregationGracePeriod");
         assertEq(skipL2, true, "Incorrect skipL2");
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken");
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 23 ether, "Incorrect token supply");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect votingToken"
+        );
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            23 ether,
+            "Incorrect token supply"
+        );
         assertEq(address(optimisticPlugin.taikoL1()), address(taikoL1), "Incorrect taikoL1");
-        assertEq(address(optimisticPlugin.taikoBridge()), address(newTaikoBridge), "Incorrect taikoBridge");
+        assertEq(
+            address(optimisticPlugin.taikoBridge()),
+            address(newTaikoBridge),
+            "Incorrect taikoBridge"
+        );
     }
 
     function test_InitializeEmitsEvent() public {
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 10 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 10 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         vm.expectEmit();
         emit Initialized(uint8(1));
@@ -386,30 +558,32 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
     }
 
     function test_ShouldRevertWhenInitializingWithEmptyTaikoL1() public {
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 7 days,
-            timelockPeriod: 12 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 7 days,
+                timelockPeriod: 12 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         taikoL1 = ITaikoL1(address(0));
-        
+
         vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.EmptyAddress.selector));
         optimisticPlugin = OptimisticTokenVotingPlugin(
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
@@ -426,7 +600,10 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(supported, true, "Should support IERC165Upgradeable");
     }
 
-    function testFuzz_SupportsInterfaceReturnsFalseOtherwise(bytes4 _randomInterfaceId) public view {
+    function testFuzz_SupportsInterfaceReturnsFalseOtherwise(bytes4 _randomInterfaceId)
+        public
+        view
+    {
         bool supported = optimisticPlugin.supportsInterface(bytes4(0x000000));
         assertEq(supported, false, "Should not support any other interface");
 
@@ -436,7 +613,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Skip the values that can be true
         if (
             _randomInterfaceId == type(IERC165Upgradeable).interfaceId
-                || _randomInterfaceId == type(IPlugin).interfaceId || _randomInterfaceId == type(IProposal).interfaceId
+                || _randomInterfaceId == type(IPlugin).interfaceId
+                || _randomInterfaceId == type(IProposal).interfaceId
                 || _randomInterfaceId == type(IERC1822ProxiableUpgradeable).interfaceId
                 || _randomInterfaceId == type(IOptimisticTokenVoting).interfaceId
                 || _randomInterfaceId == type(IMembership).interfaceId
@@ -449,7 +627,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     }
 
     function test_VotingTokenReturnsTheRightAddress() public {
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect voting token");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect voting token"
+        );
 
         address oldToken = address(optimisticPlugin.votingToken());
 
@@ -457,73 +637,127 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         votingToken = new GovernanceERC20Mock(address(dao));
 
         // Deploy a new optimisticPlugin instance
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 10 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 10 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         optimisticPlugin = OptimisticTokenVotingPlugin(
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
-        assertEq(address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect voting token");
+        assertEq(
+            address(optimisticPlugin.votingToken()), address(votingToken), "Incorrect voting token"
+        );
         assertEq(address(votingToken) != oldToken, true, "The token address sould have changed");
     }
 
     function test_TotalVotingPowerReturnsTheRightValue() public {
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 10 ether, "Incorrect total voting power");
-        assertEq(votingToken.getPastTotalSupply(block.timestamp - 1), 10 ether, "Incorrect past supply");
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect total voting power"
+        );
+        assertEq(
+            votingToken.getPastTotalSupply(block.timestamp - 1), 10 ether, "Incorrect past supply"
+        );
 
         // 2
         builder = new DaoBuilder();
-        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 5 ether).withTokenHolder(bob, 200 ether)
-            .withTokenHolder(carol, 2.5 ether).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 5 ether)
+            .withTokenHolder(bob, 200 ether).withTokenHolder(carol, 2.5 ether).build();
 
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 207.5 ether, "Incorrect total voting power");
-        assertEq(votingToken.getPastTotalSupply(block.timestamp - 1), 207.5 ether, "Incorrect past supply");
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            207.5 ether,
+            "Incorrect total voting power"
+        );
+        assertEq(
+            votingToken.getPastTotalSupply(block.timestamp - 1),
+            207.5 ether,
+            "Incorrect past supply"
+        );
 
         // 2
         builder = new DaoBuilder();
-        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 50 ether).withTokenHolder(bob, 30 ether)
-            .withTokenHolder(carol, 0.1234 ether).withTokenHolder(david, 100 ether).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 50 ether)
+            .withTokenHolder(bob, 30 ether).withTokenHolder(carol, 0.1234 ether)
+            .withTokenHolder(david, 100 ether).build();
 
-        assertEq(optimisticPlugin.totalVotingPower(block.timestamp - 1), 180.1234 ether, "Incorrect total voting power");
-        assertEq(votingToken.getPastTotalSupply(block.timestamp - 1), 180.1234 ether, "Incorrect past supply");
+        assertEq(
+            optimisticPlugin.totalVotingPower(block.timestamp - 1),
+            180.1234 ether,
+            "Incorrect total voting power"
+        );
+        assertEq(
+            votingToken.getPastTotalSupply(block.timestamp - 1),
+            180.1234 ether,
+            "Incorrect past supply"
+        );
     }
 
     function test_BridgedVotingPowerReturnsTheRightValue() public {
         // No bridged tokens
-        assertEq(optimisticPlugin.bridgedVotingPower(block.timestamp - 1), 0, "Incorrect bridged voting power");
-        assertEq(votingToken.getPastVotes(taikoBridge, block.timestamp - 1), 0, "Incorrect past votes");
-        assertEq(votingToken.getPastTotalSupply(block.timestamp - 1), 10 ether, "Incorrect past supply");
+        assertEq(
+            optimisticPlugin.bridgedVotingPower(block.timestamp - 1),
+            0,
+            "Incorrect bridged voting power"
+        );
+        assertEq(
+            votingToken.getPastVotes(taikoBridge, block.timestamp - 1), 0, "Incorrect past votes"
+        );
+        assertEq(
+            votingToken.getPastTotalSupply(block.timestamp - 1), 10 ether, "Incorrect past supply"
+        );
 
         // 1 bridged tokens
         builder = new DaoBuilder();
         (, optimisticPlugin,,, votingToken,,,) =
             builder.withTokenHolder(alice, 10 ether).withTokenHolder(taikoBridge, 10 ether).build();
 
-        assertEq(optimisticPlugin.bridgedVotingPower(block.timestamp - 1), 10 ether, "Incorrect bridged voting power");
-        assertEq(votingToken.getPastVotes(taikoBridge, block.timestamp - 1), 10 ether, "Incorrect past votes");
-        assertEq(votingToken.getPastTotalSupply(block.timestamp - 1), 20 ether, "Incorrect past supply");
+        assertEq(
+            optimisticPlugin.bridgedVotingPower(block.timestamp - 1),
+            10 ether,
+            "Incorrect bridged voting power"
+        );
+        assertEq(
+            votingToken.getPastVotes(taikoBridge, block.timestamp - 1),
+            10 ether,
+            "Incorrect past votes"
+        );
+        assertEq(
+            votingToken.getPastTotalSupply(block.timestamp - 1), 20 ether, "Incorrect past supply"
+        );
 
         // 2 bridged tokens
         builder = new DaoBuilder();
-        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether).withTokenHolder(bob, 1 ether)
-            .withTokenHolder(taikoBridge, 1).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether)
+            .withTokenHolder(bob, 1 ether).withTokenHolder(taikoBridge, 1).build();
 
-        assertEq(optimisticPlugin.bridgedVotingPower(block.timestamp - 1), 1, "Incorrect bridged voting power");
-        assertEq(votingToken.getPastVotes(taikoBridge, block.timestamp - 1), 1, "Incorrect past votes");
-        assertEq(votingToken.getPastTotalSupply(block.timestamp - 1), 11 ether + 1, "Incorrect past supply");
+        assertEq(
+            optimisticPlugin.bridgedVotingPower(block.timestamp - 1),
+            1,
+            "Incorrect bridged voting power"
+        );
+        assertEq(
+            votingToken.getPastVotes(taikoBridge, block.timestamp - 1), 1, "Incorrect past votes"
+        );
+        assertEq(
+            votingToken.getPastTotalSupply(block.timestamp - 1),
+            11 ether + 1,
+            "Incorrect past supply"
+        );
     }
 
     function test_EffectiveVotingPowerReturnsTheRightValue() public {
@@ -557,8 +791,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // 2 bridged tokens
         builder = new DaoBuilder();
-        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether).withTokenHolder(bob, 1 ether)
-            .withTokenHolder(taikoBridge, 1234).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether)
+            .withTokenHolder(bob, 1 ether).withTokenHolder(taikoBridge, 1234).build();
 
         assertEq(
             optimisticPlugin.effectiveVotingPower(block.timestamp - 1, false),
@@ -577,9 +811,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // 2
         builder = new DaoBuilder();
-        (, optimisticPlugin,,, votingToken,,,) = builder.withMinVetoRatio(1_000).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withMinVetoRatio(1000).build();
 
-        assertEq(optimisticPlugin.minVetoRatio(), 1_000, "Incorrect minVetoRatio");
+        assertEq(optimisticPlugin.minVetoRatio(), 1000, "Incorrect minVetoRatio");
 
         // 3
         builder = new DaoBuilder();
@@ -597,7 +831,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     function test_TokenHoldersAreMembers() public {
         assertEq(optimisticPlugin.isMember(alice), true, "Alice should not be a member");
         assertEq(optimisticPlugin.isMember(bob), false, "Bob should not be a member");
-        assertEq(optimisticPlugin.isMember(randomWallet), false, "Random wallet should not be a member");
+        assertEq(
+            optimisticPlugin.isMember(randomWallet), false, "Random wallet should not be a member"
+        );
 
         // New token
         votingToken = new GovernanceERC20Mock(address(dao));
@@ -606,28 +842,31 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(block.timestamp + 1);
 
         // Deploy a new optimisticPlugin instance
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 10 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 10 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         optimisticPlugin = OptimisticTokenVotingPlugin(
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
 
         assertEq(optimisticPlugin.isMember(alice), true, "Alice should be a member");
         assertEq(optimisticPlugin.isMember(bob), true, "Bob should be a member");
-        assertEq(optimisticPlugin.isMember(randomWallet), false, "Random wallet should not be a member");
+        assertEq(
+            optimisticPlugin.isMember(randomWallet), false, "Random wallet should not be a member"
+        );
     }
 
     function test_IsL2AvailableReturnsTheRightValues() public {
@@ -698,8 +937,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     function test_CreateProposalRevertsIfThereIsNoVotingPowerOnlyL1Tokens() public {
         // 1
         // Paused L2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) =
-            builder.withPausedTaikoL1().withTokenHolder(alice, 0).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withPausedTaikoL1()
+            .withTokenHolder(alice, 0).withProposerOnOptimistic(alice).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.NoVotingPower.selector));
@@ -713,8 +952,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // 2
         // Out of sync L2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) =
-            builder.withOutOfSyncTaikoL1().withTokenHolder(alice, 0).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOutOfSyncTaikoL1()
+            .withTokenHolder(alice, 0).withProposerOnOptimistic(alice).build();
 
         vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.NoVotingPower.selector));
         optimisticPlugin.createProposal("", actions, 0, 4 days);
@@ -728,9 +967,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // 3
         // Taiko Bridge now has voting power (should be ignored)
         // Paused L2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withPausedTaikoL1().withTokenHolder(
-            taikoBridge, 10000 ether
-        ).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withPausedTaikoL1()
+            .withTokenHolder(taikoBridge, 10_000 ether).withProposerOnOptimistic(alice).build();
 
         vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.NoVotingPower.selector));
         optimisticPlugin.createProposal("", actions, 0, 4 days);
@@ -743,9 +981,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // 4
         // Out of sync L2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOutOfSyncTaikoL1().withTokenHolder(
-            taikoBridge, 10000 ether
-        ).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOutOfSyncTaikoL1()
+            .withTokenHolder(taikoBridge, 10_000 ether).withProposerOnOptimistic(alice).build();
 
         vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.NoVotingPower.selector));
         optimisticPlugin.createProposal("", actions, 0, 4 days);
@@ -759,8 +996,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     function test_CreateProposalRevertsIfThereIsNoVotingPowerWithL1L2Tokens() public {
         // 1
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) =
-            builder.withOkTaikoL1().withTokenHolder(alice, 0).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1()
+            .withTokenHolder(alice, 0).withProposerOnOptimistic(alice).build();
 
         // Try to create
         IDAO.Action[] memory actions = new IDAO.Action[](0);
@@ -774,8 +1011,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.createProposal("", actions, 0, 4 days);
 
         // 2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) =
-            builder.withOkTaikoL1().withTokenHolder(taikoBridge, 0).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1()
+            .withTokenHolder(taikoBridge, 0).withProposerOnOptimistic(alice).build();
 
         // Try to create
         actions = new IDAO.Action[](0);
@@ -789,8 +1026,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.createProposal("", actions, 0, 4 days);
 
         // 2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) =
-            builder.withOkTaikoL1().withTokenHolder(taikoBridge, 0).withProposerOnOptimistic(alice).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1()
+            .withTokenHolder(taikoBridge, 0).withProposerOnOptimistic(alice).build();
 
         // Try to create
         actions = new IDAO.Action[](0);
@@ -819,7 +1056,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             builder.withMinDuration(10 minutes).withProposerOnOptimistic(alice).build();
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.DurationOutOfBounds.selector, 10 minutes, 9 minutes)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.DurationOutOfBounds.selector, 10 minutes, 9 minutes
+            )
         );
         optimisticPlugin.createProposal("", actions, 0, 9 minutes);
 
@@ -831,7 +1070,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             builder.withMinDuration(10 hours).withProposerOnOptimistic(alice).build();
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.DurationOutOfBounds.selector, 10 hours, 9 hours)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.DurationOutOfBounds.selector, 10 hours, 9 hours
+            )
         );
         optimisticPlugin.createProposal("", actions, 0, 9 hours);
 
@@ -963,20 +1204,21 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(parameters.minVetoRatio, 100_000, "Incorrect minVetoRatio");
 
         // Now with a different value
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 5),
-            minDuration: 10 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 5),
+                minDuration: 10 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         optimisticPlugin = OptimisticTokenVotingPlugin(
             createProxyAndCall(
                 address(OPTIMISTIC_BASE),
                 abi.encodeCall(
-                    OptimisticTokenVotingPlugin.initialize, (dao, settings, votingToken, address(taikoL1), taikoBridge)
+                    OptimisticTokenVotingPlugin.initialize,
+                    (dao, settings, votingToken, address(taikoL1), taikoBridge)
                 )
             )
         );
@@ -992,17 +1234,20 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         vm.warp(2 days);
         uint256 proposalId = optimisticPlugin.createProposal("", actions, 0, 10 days);
-        uint256 expectedPid = uint256(block.timestamp) << 128 | uint256(block.timestamp + 10 days) << 64;
+        uint256 expectedPid =
+            uint256(block.timestamp) << 128 | uint256(block.timestamp + 10 days) << 64;
         assertEq(proposalId, expectedPid, "Should have created proposal 0");
 
         vm.warp(5 days);
         proposalId = optimisticPlugin.createProposal("", actions, 0, 5 days);
-        expectedPid = (uint256(block.timestamp) << 128 | uint256(block.timestamp + 5 days) << 64) + 1;
+        expectedPid =
+            (uint256(block.timestamp) << 128 | uint256(block.timestamp + 5 days) << 64) + 1;
         assertEq(proposalId, expectedPid, "Should have created proposal 1");
 
         vm.warp(500 days);
         proposalId = optimisticPlugin.createProposal("", actions, 0, 5 days);
-        expectedPid = (uint256(block.timestamp) << 128 | uint256(block.timestamp + 5 days) << 64) + 2;
+        expectedPid =
+            (uint256(block.timestamp) << 128 | uint256(block.timestamp + 5 days) << 64) + 2;
         assertEq(proposalId, expectedPid, "Should have created proposal 2");
     }
 
@@ -1024,7 +1269,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     }
 
     function test_CreateProposalIndexesThePid() public {
-        uint256 expectedPid = uint256(block.timestamp) << 128 | uint256(block.timestamp + 10 days) << 64;
+        uint256 expectedPid =
+            uint256(block.timestamp) << 128 | uint256(block.timestamp + 10 days) << 64;
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         // 1
@@ -1033,7 +1279,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(optimisticPlugin.proposalIds(0), expectedPid);
 
         // 2
-        expectedPid = uint256(block.timestamp) << 128 | uint256(block.timestamp + 100 days) << 64 | 1;
+        expectedPid =
+            uint256(block.timestamp) << 128 | uint256(block.timestamp + 100 days) << 64 | 1;
         assertEq(optimisticPlugin.proposalIds(1), 0);
         optimisticPlugin.createProposal("ipfs://meta", actions, 0, 100 days);
         assertEq(optimisticPlugin.proposalIds(1), expectedPid);
@@ -1046,12 +1293,19 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     }
 
     function test_CreateProposalEmitsAnEvent() public {
-        uint256 expectedPid = uint256(block.timestamp) << 128 | uint256(block.timestamp + 10 days) << 64;
+        uint256 expectedPid =
+            uint256(block.timestamp) << 128 | uint256(block.timestamp + 10 days) << 64;
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         vm.expectEmit();
         emit ProposalCreated(
-            expectedPid, alice, uint64(block.timestamp), uint64(block.timestamp + 10 days), "", actions, 0
+            expectedPid,
+            alice,
+            uint64(block.timestamp),
+            uint64(block.timestamp + 10 days),
+            "",
+            actions,
+            0
         );
         optimisticPlugin.createProposal("", actions, 0, 10 days);
     }
@@ -1060,16 +1314,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId1 = optimisticPlugin.createProposal("", actions, 0, 4 days);
 
-        vm.warp(block.timestamp + 23456);
+        vm.warp(block.timestamp + 23_456);
         uint256 proposalId2 = optimisticPlugin.createProposal("", actions, 0, 4 days);
 
-        (uint256 counter1, uint64 startDate1, uint64 endDate1) = optimisticPlugin.parseProposalId(proposalId1);
-        (uint256 counter2, uint64 startDate2, uint64 endDate2) = optimisticPlugin.parseProposalId(proposalId2);
+        (uint256 counter1, uint64 startDate1, uint64 endDate1) =
+            optimisticPlugin.parseProposalId(proposalId1);
+        (uint256 counter2, uint64 startDate2, uint64 endDate2) =
+            optimisticPlugin.parseProposalId(proposalId2);
 
         assertEq(counter1, 0, "Counter should be 0");
         assertEq(counter2, 1, "Counter should be 1");
-        assertEq(startDate2 - startDate1, 23456, "Date diff should be +23456");
-        assertEq(endDate2 - endDate1, 23456, "Date diff should be +23456");
+        assertEq(startDate2 - startDate1, 23_456, "Date diff should be +23456");
+        assertEq(endDate2 - endDate1, 23_456, "Date diff should be +23456");
     }
 
     function test_GetProposalReturnsTheRightValuesL1OnlyAndL1L2() public {
@@ -1083,7 +1339,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         actions[0].data = abi.encodeCall(OptimisticTokenVotingPlugin.totalVotingPower, (0));
         uint256 failSafeBitmap = 1;
 
-        uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, failSafeBitmap, vetoPeriod);
+        uint256 proposalId =
+            optimisticPlugin.createProposal("ipfs://", actions, failSafeBitmap, vetoPeriod);
 
         (
             bool open,
@@ -1138,7 +1395,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         actions[0].data = abi.encodeCall(OptimisticTokenVotingPlugin.canExecute, (0));
         failSafeBitmap = 255;
 
-        proposalId = optimisticPlugin.createProposal("ipfs://some-uri", actions, failSafeBitmap, vetoPeriod);
+        proposalId =
+            optimisticPlugin.createProposal("ipfs://some-uri", actions, failSafeBitmap, vetoPeriod);
 
         (open, executed, parameters, vetoTally, metadataUri, actualActions, actualFailSafeBitmap) =
             optimisticPlugin.getProposal(proposalId);
@@ -1185,7 +1443,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         actions[0].data = abi.encodeCall(OptimisticTokenVotingPlugin.canExecute, (0));
         failSafeBitmap = 55;
 
-        proposalId = optimisticPlugin.createProposal("ipfs://my-uri", actions, failSafeBitmap, vetoPeriod);
+        proposalId =
+            optimisticPlugin.createProposal("ipfs://my-uri", actions, failSafeBitmap, vetoPeriod);
 
         (open, executed, parameters, vetoTally, metadataUri, actualActions, actualFailSafeBitmap) =
             optimisticPlugin.getProposal(proposalId);
@@ -1226,7 +1485,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(3 days - 1);
         (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOutOfSyncTaikoL1().build();
 
-        proposalId = optimisticPlugin.createProposal("ipfs://my-uri", actions, failSafeBitmap, vetoPeriod);
+        proposalId =
+            optimisticPlugin.createProposal("ipfs://my-uri", actions, failSafeBitmap, vetoPeriod);
 
         (open, executed, parameters, vetoTally, metadataUri, actualActions, actualFailSafeBitmap) =
             optimisticPlugin.getProposal(proposalId);
@@ -1263,7 +1523,10 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(actualFailSafeBitmap, failSafeBitmap, "Incorrect failsafe bitmap");
     }
 
-    function testFuzz_GetProposalReturnsEmptyValuesForNonExistingOnes(uint256 randomProposalId) public view {
+    function testFuzz_GetProposalReturnsEmptyValuesForNonExistingOnes(uint256 randomProposalId)
+        public
+        view
+    {
         (
             bool open,
             bool executed,
@@ -1292,20 +1555,52 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
         assertEq(optimisticPlugin.canVeto(proposalId, alice), true, "Alice should be able to veto");
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, bob), false, "Bob should not be able to veto");
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, carol), false, "Carol should not be able to veto");
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, david), false, "David should not be able to veto");
         assertEq(
-            optimisticPlugin.canVeto(_randomProposalId, randomWallet), false, "RandomWallet should not be able to veto"
+            optimisticPlugin.canVeto(_randomProposalId, bob),
+            false,
+            "Bob should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, carol),
+            false,
+            "Carol should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, david),
+            false,
+            "David should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, randomWallet),
+            false,
+            "RandomWallet should not be able to veto"
         );
 
         // Non existing
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, alice), false, "Alice should not be able to veto");
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, bob), false, "Bob should not be able to veto");
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, carol), false, "Carol should not be able to veto");
-        assertEq(optimisticPlugin.canVeto(_randomProposalId, david), false, "David should not be able to veto");
         assertEq(
-            optimisticPlugin.canVeto(_randomProposalId, randomWallet), false, "RandomWallet should not be able to veto"
+            optimisticPlugin.canVeto(_randomProposalId, alice),
+            false,
+            "Alice should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, bob),
+            false,
+            "Bob should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, carol),
+            false,
+            "Carol should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, david),
+            false,
+            "David should not be able to veto"
+        );
+        assertEq(
+            optimisticPlugin.canVeto(_randomProposalId, randomWallet),
+            false,
+            "RandomWallet should not be able to veto"
         );
     }
 
@@ -1316,7 +1611,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         optimisticPlugin.veto(proposalId);
 
-        assertEq(optimisticPlugin.canVeto(proposalId, alice), false, "Alice should not be able to veto");
+        assertEq(
+            optimisticPlugin.canVeto(proposalId, alice), false, "Alice should not be able to veto"
+        );
     }
 
     function test_CanVetoReturnsFalseWhenAVoterAlreadyEnded() public {
@@ -1327,7 +1624,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(optimisticPlugin.canVeto(proposalId, alice), true, "Alice should be able to veto");
 
         vm.warp(block.timestamp + votingPeriod);
-        assertEq(optimisticPlugin.canVeto(proposalId, alice), false, "Alice should not be able to veto");
+        assertEq(
+            optimisticPlugin.canVeto(proposalId, alice), false, "Alice should not be able to veto"
+        );
     }
 
     function test_CanVetoReturnsFalseWhenNoVotingPower() public {
@@ -1344,8 +1643,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     }
 
     function test_CanVetoReturnsFalseForTheBridge() public {
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1().withTokenHolder(alice, 10 ether)
-            .withTokenHolder(bob, 10 ether).withTokenHolder(taikoBridge, 10 ether).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1()
+            .withTokenHolder(alice, 10 ether).withTokenHolder(bob, 10 ether)
+            .withTokenHolder(taikoBridge, 10 ether).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 10 days);
@@ -1357,7 +1657,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(optimisticPlugin.canVeto(proposalId, bob), true, "Bob should be able to veto");
 
         // The bridge has voting power but cannot veto
-        assertEq(optimisticPlugin.canVeto(proposalId, taikoBridge), false, "The Bridge should not be able to veto");
+        assertEq(
+            optimisticPlugin.canVeto(proposalId, taikoBridge),
+            false,
+            "The Bridge should not be able to veto"
+        );
     }
 
     function test_CanVetoReturnsTrueOtherwise() public {
@@ -1380,7 +1684,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // non existing
         vm.expectRevert(
             abi.encodeWithSelector(
-                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, randomProposalId, alice
+                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector,
+                randomProposalId,
+                alice
             )
         );
         optimisticPlugin.veto(randomProposalId);
@@ -1390,12 +1696,16 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        assertEq(optimisticPlugin.hasVetoed(proposalId, alice), false, "Alice should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, alice), false, "Alice should not have vetoed"
+        );
         optimisticPlugin.veto(proposalId);
         assertEq(optimisticPlugin.hasVetoed(proposalId, alice), true, "Alice should have vetoed");
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, alice)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, alice
+            )
         );
         optimisticPlugin.veto(proposalId);
         assertEq(optimisticPlugin.hasVetoed(proposalId, alice), true, "Alice should have vetoed");
@@ -1408,10 +1718,14 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(block.timestamp + 4 days);
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, alice)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, alice
+            )
         );
         optimisticPlugin.veto(proposalId);
-        assertEq(optimisticPlugin.hasVetoed(proposalId, alice), false, "Alice should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, alice), false, "Alice should not have vetoed"
+        );
     }
 
     function test_VetoRevertsWhenNoVotingPower() public {
@@ -1421,7 +1735,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Bob owns no tokens
         vm.startPrank(bob);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, bob)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, bob
+            )
         );
         optimisticPlugin.veto(proposalId);
         assertEq(optimisticPlugin.hasVetoed(proposalId, bob), false, "Bob should not have vetoed");
@@ -1434,8 +1750,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     }
 
     function test_VetoRevertsForTheBridge() public {
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1().withTokenHolder(alice, 10 ether)
-            .withTokenHolder(bob, 10 ether).withTokenHolder(taikoBridge, 10 ether).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withOkTaikoL1()
+            .withTokenHolder(alice, 10 ether).withTokenHolder(bob, 10 ether)
+            .withTokenHolder(taikoBridge, 10 ether).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
@@ -1453,11 +1770,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.startPrank(taikoBridge);
         vm.expectRevert(
             abi.encodeWithSelector(
-                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector, proposalId, taikoBridge
+                OptimisticTokenVotingPlugin.ProposalVetoingForbidden.selector,
+                proposalId,
+                taikoBridge
             )
         );
         optimisticPlugin.veto(proposalId);
-        assertEq(optimisticPlugin.hasVetoed(proposalId, taikoBridge), false, "Th e Bridge should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, taikoBridge),
+            false,
+            "Th e Bridge should not have vetoed"
+        );
     }
 
     function test_VetoRegistersAVetoForTheTokenHolderAndIncreasesTheTally() public {
@@ -1483,9 +1806,8 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.veto(proposalId);
 
         // 2
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withTokenHolder(alice, 5 ether).withTokenHolder(
-            bob, 10 ether
-        ).withTokenHolder(carol, 15 ether).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withTokenHolder(alice, 5 ether)
+            .withTokenHolder(bob, 10 ether).withTokenHolder(carol, 15 ether).build();
 
         proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
@@ -1506,29 +1828,36 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     // Has vetoed
     function test_HasVetoedReturnsTheRightValues() public {
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withTokenHolder(alice, 5 ether).withTokenHolder(
-            bob, 10 ether
-        ).withTokenHolder(carol, 15 ether).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withTokenHolder(alice, 5 ether)
+            .withTokenHolder(bob, 10 ether).withTokenHolder(carol, 15 ether).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        assertEq(optimisticPlugin.hasVetoed(proposalId, alice), false, "Alice should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, alice), false, "Alice should not have vetoed"
+        );
         assertEq(optimisticPlugin.hasVetoed(proposalId, bob), false, "Bob should not have vetoed");
-        assertEq(optimisticPlugin.hasVetoed(proposalId, carol), false, "Carol should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, carol), false, "Carol should not have vetoed"
+        );
 
         optimisticPlugin.veto(proposalId);
 
         assertEq(optimisticPlugin.hasVetoed(proposalId, alice), true, "Alice should have vetoed");
         assertEq(optimisticPlugin.hasVetoed(proposalId, bob), false, "Bob should not have vetoed");
-        assertEq(optimisticPlugin.hasVetoed(proposalId, carol), false, "Carol should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, carol), false, "Carol should not have vetoed"
+        );
 
         vm.startPrank(bob);
         optimisticPlugin.veto(proposalId);
 
         assertEq(optimisticPlugin.hasVetoed(proposalId, alice), true, "Alice should have vetoed");
         assertEq(optimisticPlugin.hasVetoed(proposalId, bob), true, "Bob should have vetoed");
-        assertEq(optimisticPlugin.hasVetoed(proposalId, carol), false, "Carol should not have vetoed");
+        assertEq(
+            optimisticPlugin.hasVetoed(proposalId, carol), false, "Carol should not have vetoed"
+        );
 
         vm.startPrank(carol);
         optimisticPlugin.veto(proposalId);
@@ -1540,31 +1869,47 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     // Can execute
     function testFuzz_CanExecuteReturnsFalseWhenNotCreated(uint256 randomProposalId) public view {
-        assertEq(optimisticPlugin.canExecute(randomProposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(randomProposalId),
+            false,
+            "The proposal shouldn't be executable"
+        );
     }
 
     function test_CanExecuteReturnsFalseWhenNotEnded() public {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         optimisticPlugin.veto(proposalId);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable yet");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId),
+            false,
+            "The proposal shouldn't be executable yet"
+        );
     }
 
     function test_CanExecuteReturnsFalseWhenDefeated_OnlyL1Tokens() public {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         optimisticPlugin.veto(proposalId);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         vm.warp(block.timestamp + 4 days);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
     }
 
     function test_CanExecuteReturnsFalseWhenDefeated_WithL1L2Tokens() public {
@@ -1574,8 +1919,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // 2 vetoes required when L1 only
         // 3 vetoes required when L1+L2
 
-        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether).withTokenHolder(bob, 10 ether)
-            .withTokenHolder(taikoBridge, 10 ether).withMinVetoRatio(700_000).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether)
+            .withTokenHolder(bob, 10 ether).withTokenHolder(taikoBridge, 10 ether)
+            .withMinVetoRatio(700_000).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
@@ -1586,7 +1932,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // bridge supply counts but doesn't veto
 
         vm.warp(block.timestamp + 4 days); // end
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
         assertEq(optimisticPlugin.canExecute(proposalId), true, "The proposal should be executable");
 
@@ -1602,9 +1950,13 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.veto(proposalId); // 100% (above 70%)
 
         vm.warp(block.timestamp + 4 days); // end
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
 
         // L2 out of sync, less token supply
         // Alice and Bob are now 100%
@@ -1618,9 +1970,13 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.veto(proposalId); // 100% (above 70%)
 
         vm.warp(block.timestamp + 4 days); // end
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
     }
 
     function test_CanExecuteReturnsFalseWhenAlreadyExecuted() public {
@@ -1634,7 +1990,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         optimisticPlugin.execute(proposalId);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
     }
 
     function test_CanExecuteReturnsFalseWhenEndedButL2GracePeriodUnmet() public {
@@ -1646,8 +2004,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        (bool open, bool executed, OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,) =
-            optimisticPlugin.getProposal(proposalId);
+        (
+            bool open,
+            bool executed,
+            OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,
+        ) = optimisticPlugin.getProposal(proposalId);
 
         assertEq(open, true, "Open should be true");
         assertEq(executed, false, "Executed should be false");
@@ -1655,7 +2016,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // Ended
         vm.warp(block.timestamp + 4 days);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable yet");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId),
+            false,
+            "The proposal should not be executable yet"
+        );
 
         (open, executed, parameters,,,,) = optimisticPlugin.getProposal(proposalId);
 
@@ -1665,7 +2030,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // Grace period almost over
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod() - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
 
         (open, executed, parameters,,,,) = optimisticPlugin.getProposal(proposalId);
 
@@ -1675,21 +2042,29 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // Grace period over, but EXIT_WINDOW still unmet
         vm.warp(block.timestamp + 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
     }
 
     function test_CanExecuteReturnsFalseUntilExitWindow_L1Only() public {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         vm.warp(block.timestamp + 4 days);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
         vm.warp(block.timestamp + timelockPeriod - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         vm.warp(block.timestamp + 1);
         assertEq(optimisticPlugin.canExecute(proposalId), true, "The proposal should be executable");
@@ -1702,8 +2077,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // 2 vetoes required when L1 only
         // 3 vetoes required when L1+L2
 
-        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether).withTokenHolder(bob, 10 ether)
-            .withTokenHolder(taikoBridge, 10 ether).withMinVetoRatio(700_000).build();
+        (, optimisticPlugin,,, votingToken,,,) = builder.withTokenHolder(alice, 10 ether)
+            .withTokenHolder(bob, 10 ether).withTokenHolder(taikoBridge, 10 ether)
+            .withMinVetoRatio(700_000).build();
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
@@ -1715,11 +2091,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // bridge supply counts but doesn't veto
 
         vm.warp(block.timestamp + 4 days); // end
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         vm.warp(block.timestamp + timelockPeriod - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         vm.warp(block.timestamp + 1);
         assertEq(optimisticPlugin.canExecute(proposalId), true, "The proposal should be executable");
 
@@ -1735,11 +2117,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.veto(proposalId); // 100% (above 70%)
 
         vm.warp(block.timestamp + 4 days); // end
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         vm.warp(block.timestamp + timelockPeriod - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         vm.warp(block.timestamp + 1);
         assertEq(optimisticPlugin.canExecute(proposalId), true, "The proposal should be executable");
 
@@ -1755,11 +2143,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.veto(proposalId); // 100% (above 70%)
 
         vm.warp(block.timestamp + 4 days); // end
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         vm.warp(block.timestamp + timelockPeriod - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
         vm.warp(block.timestamp + 1);
         assertEq(optimisticPlugin.canExecute(proposalId), true, "The proposal should be executable");
     }
@@ -1767,26 +2161,33 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     function test_CanExecuteReturnsTrueWhenSkipL2AndFullyEnded() public {
         // An ended proposal with L2 skipped
 
-        (, optimisticPlugin,,,,,,) =
-            builder.withTokenHolder(alice, 10 ether).withTokenHolder(taikoBridge, 10 ether).withSkipL2().build();
+        (, optimisticPlugin,,,,,,) = builder.withTokenHolder(alice, 10 ether)
+            .withTokenHolder(taikoBridge, 10 ether).withSkipL2().build();
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        (bool open, bool executed, OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,) =
-            optimisticPlugin.getProposal(proposalId);
+        (
+            bool open,
+            bool executed,
+            OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,
+        ) = optimisticPlugin.getProposal(proposalId);
 
         assertEq(open, true, "Open should be true");
         assertEq(executed, false, "Executed should be false");
         assertEq(parameters.unavailableL2, true, "unavailableL2 should be true");
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
 
         // Ended - Need to wait EXIT_WINDOW
         // L2 aggregation period is not relevant
         vm.warp(block.timestamp + 4 days);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         (open, executed, parameters,,,,) = optimisticPlugin.getProposal(proposalId);
 
@@ -1796,7 +2197,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // Exit window almost over
         vm.warp(block.timestamp + timelockPeriod - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable"
+        );
 
         // Exit window over
         vm.warp(block.timestamp + 1);
@@ -1815,12 +2218,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 0 days);
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId), false, "The proposal should not be executable"
+        );
 
         // Emergency: already executed
 
-        (bool open, bool executed, OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,) =
-            optimisticPlugin.getProposal(proposalId);
+        (
+            bool open,
+            bool executed,
+            OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,
+        ) = optimisticPlugin.getProposal(proposalId);
 
         assertEq(open, false, "Open should be false");
         assertEq(executed, true, "Executed should be true");
@@ -1832,14 +2240,26 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable yet");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId),
+            false,
+            "The proposal shouldn't be executable yet"
+        );
 
         vm.warp(block.timestamp + 4 days - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable yet");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId),
+            false,
+            "The proposal shouldn't be executable yet"
+        );
 
         // Ended
         vm.warp(block.timestamp + 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable yet");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId),
+            false,
+            "The proposal shouldn't be executable yet"
+        );
 
         // No L2 votes available, so no L2 aggregation period
         (,, OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,) =
@@ -1847,7 +2267,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(parameters.unavailableL2, true, "unavailableL2 should be true");
 
         vm.warp(block.timestamp + timelockPeriod - 1);
-        assertEq(optimisticPlugin.canExecute(proposalId), false, "The proposal shouldn't be executable yet");
+        assertEq(
+            optimisticPlugin.canExecute(proposalId),
+            false,
+            "The proposal shouldn't be executable yet"
+        );
 
         // Exit window over
         vm.warp(block.timestamp + 1);
@@ -1856,40 +2280,56 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     // Veto threshold reached
     function test_IsMinVetoRatioReachedReturnsTheAppropriateValuesOnlyL1Tokens() public {
-        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withMinVetoRatio(250_000).withTokenHolder(
-            alice, 24 ether
-        ).withTokenHolder(bob, 1 ether).withTokenHolder(randomWallet, 75 ether).build();
+        (dao, optimisticPlugin,,, votingToken,,, taikoL1) = builder.withMinVetoRatio(250_000)
+            .withTokenHolder(alice, 24 ether).withTokenHolder(bob, 1 ether)
+            .withTokenHolder(randomWallet, 75 ether).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         // Alice vetoes 24%
         optimisticPlugin.veto(proposalId);
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
 
         vm.startPrank(bob);
 
         // Bob vetoes +1% => met
         optimisticPlugin.veto(proposalId);
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should be met"
+        );
 
         vm.startPrank(randomWallet);
 
         // Random wallet vetoes +75% => still met
         optimisticPlugin.veto(proposalId);
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should still be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should still be met"
+        );
     }
 
     function test_IsMinVetoRatioReachedReturnsTheAppropriateValuesWithL1L2Tokens() public {
         // 200/300 vs 200/400 scenario
         builder = new DaoBuilder();
-        (, optimisticPlugin,,,,,,) = builder.withOkTaikoL1().withMinVetoRatio(510_000).withTokenHolder(alice, 100 ether)
-            .withTokenHolder(bob, 100 ether).withTokenHolder(carol, 100 ether).withTokenHolder(taikoBridge, 100 ether).build(
-        );
+        (, optimisticPlugin,,,,,,) = builder.withOkTaikoL1().withMinVetoRatio(510_000)
+            .withTokenHolder(alice, 100 ether).withTokenHolder(bob, 100 ether)
+            .withTokenHolder(carol, 100 ether).withTokenHolder(taikoBridge, 100 ether).build();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
@@ -1897,17 +2337,33 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             optimisticPlugin.getProposal(proposalId);
         assertEq(parameters.unavailableL2, false, "L2 should not be active");
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         optimisticPlugin.veto(proposalId); // Alice
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         vm.startPrank(bob);
         optimisticPlugin.veto(proposalId); // Bob (100+100 over 400 is 50%, below required 51%)
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met yet");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met yet"
+        );
         vm.startPrank(carol);
         optimisticPlugin.veto(proposalId); // Carol (100+100+100 over 400 is 75%, above 51%)
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should be met now");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should be met now"
+        );
 
         // L2 paused
         vm.startPrank(alice);
@@ -1918,17 +2374,33 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         assertEq(parameters.unavailableL2, true, "L2 should be skipped");
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         optimisticPlugin.veto(proposalId); // Alice
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         vm.startPrank(bob);
         optimisticPlugin.veto(proposalId); // Bob (100+100 over 300 is 66.7%, above the required 51%)
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should be met now");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should be met now"
+        );
 
         vm.startPrank(carol);
         optimisticPlugin.veto(proposalId); // Carol
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should be met now");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should be met now"
+        );
 
         // L2 out of sync
         vm.startPrank(alice);
@@ -1938,17 +2410,33 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         (,, parameters,,,,) = optimisticPlugin.getProposal(proposalId);
         assertEq(parameters.unavailableL2, true, "L2 should be skipped");
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         optimisticPlugin.veto(proposalId); // Alice
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), false, "The veto threshold shouldn't be met");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            false,
+            "The veto threshold shouldn't be met"
+        );
         vm.startPrank(bob);
         optimisticPlugin.veto(proposalId); // Bob (100+100 over 300 is 66.7%, above the required 51%)
 
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should be met now");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should be met now"
+        );
 
         vm.startPrank(carol);
         optimisticPlugin.veto(proposalId); // Carol
-        assertEq(optimisticPlugin.isMinVetoRatioReached(proposalId), true, "The veto threshold should be met now");
+        assertEq(
+            optimisticPlugin.isMinVetoRatioReached(proposalId),
+            true,
+            "The veto threshold should be met now"
+        );
     }
 
     // Execute
@@ -1956,7 +2444,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(0);
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, randomProposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, randomProposalId
+            )
         );
         optimisticPlugin.execute(randomProposalId);
 
@@ -1967,7 +2457,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(10 days);
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, randomProposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, randomProposalId
+            )
         );
         optimisticPlugin.execute(randomProposalId);
 
@@ -1981,7 +2473,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -1991,7 +2485,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // End
         vm.warp(block.timestamp + 4 days);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2001,7 +2497,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Almost exit window
         vm.warp(block.timestamp + timelockPeriod - 1);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2024,7 +2522,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.veto(proposalId);
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2035,7 +2535,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(block.timestamp + timelockPeriod);
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2052,8 +2554,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // 2 vetoes required when L1 only
         // 3 vetoes required when L1+L2
 
-        (, optimisticPlugin,,,,,,) = builder.withTokenHolder(alice, 10 ether).withTokenHolder(bob, 10 ether)
-            .withTokenHolder(taikoBridge, 10 ether).withMinVetoRatio(700_000).build();
+        (, optimisticPlugin,,,,,,) = builder.withTokenHolder(alice, 10 ether)
+            .withTokenHolder(bob, 10 ether).withTokenHolder(taikoBridge, 10 ether)
+            .withMinVetoRatio(700_000).build();
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
@@ -2070,7 +2573,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(block.timestamp + 4 days); // end
         vm.warp(block.timestamp + timelockPeriod);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2095,13 +2600,17 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.warp(block.timestamp + 4 days); // end
         vm.warp(block.timestamp + timelockPeriod);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2121,14 +2630,18 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         vm.warp(block.timestamp + 4 days); // end
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod()); // grace period over
         vm.warp(block.timestamp + timelockPeriod);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
     }
@@ -2147,7 +2660,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(executed, true, "The proposal should be executed");
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2162,8 +2677,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
-        (bool open, bool executed, OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,) =
-            optimisticPlugin.getProposal(proposalId);
+        (
+            bool open,
+            bool executed,
+            OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,
+        ) = optimisticPlugin.getProposal(proposalId);
 
         assertEq(open, true, "Open should be true");
         assertEq(executed, false, "Executed should be false");
@@ -2172,7 +2690,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // ended
         vm.warp(block.timestamp + 4 days);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2185,7 +2705,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Exit window almost over
         vm.warp(block.timestamp + timelockPeriod - 1);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2216,8 +2738,11 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         uint256 proposalId = optimisticPlugin.createProposal("ipfs://", actions, 0, 4 days);
         (,, uint32 timelockPeriod,,,) = optimisticPlugin.governanceSettings();
 
-        (bool open, bool executed, OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,) =
-            optimisticPlugin.getProposal(proposalId);
+        (
+            bool open,
+            bool executed,
+            OptimisticTokenVotingPlugin.ProposalParameters memory parameters,,,,
+        ) = optimisticPlugin.getProposal(proposalId);
 
         assertEq(open, true, "Open should be true");
         assertEq(executed, false, "Executed should be false");
@@ -2226,7 +2751,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // ended
         vm.warp(block.timestamp + 4 days);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2239,7 +2766,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Grace period almost over
         vm.warp(block.timestamp + builder.l2AggregationGracePeriod() - 1);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2252,7 +2781,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Grace period over
         vm.warp(block.timestamp + 1);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2265,7 +2796,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         // Exit window almost over
         vm.warp(block.timestamp + timelockPeriod - 1);
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, proposalId
+            )
         );
         optimisticPlugin.execute(proposalId);
 
@@ -2336,15 +2869,15 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     // Update settings
     function test_UpdateOptimisticGovernanceSettingsRevertsWhenNoPermission() public {
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 5),
-            minDuration: 15 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 5),
+                minDuration: 15 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         vm.expectRevert(
             abi.encodeWithSelector(
                 DaoUnauthorized.selector,
@@ -2357,7 +2890,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
 
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
@@ -2365,56 +2900,70 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
     function test_UpdateOptimisticGovernanceSettingsRevertsWhenTheMinVetoRatioIsZero() public {
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: 0,
-            minDuration: 10 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: 0,
+                minDuration: 10 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         vm.expectRevert(abi.encodeWithSelector(RatioOutOfBounds.selector, 1, 0));
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
     }
 
-    function test_UpdateOptimisticGovernanceSettingsRevertsWhenTheMinVetoRatioIsAboveTheMaximum() public {
+    function test_UpdateOptimisticGovernanceSettingsRevertsWhenTheMinVetoRatioIsAboveTheMaximum()
+        public
+    {
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE + 1),
-            minDuration: 10 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
-        vm.expectRevert(abi.encodeWithSelector(RatioOutOfBounds.selector, RATIO_BASE, uint32(RATIO_BASE + 1)));
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE + 1),
+                minDuration: 10 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
+        vm.expectRevert(
+            abi.encodeWithSelector(RatioOutOfBounds.selector, RATIO_BASE, uint32(RATIO_BASE + 1))
+        );
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
     }
 
-    function test_UpdateOptimisticGovernanceSettingsRevertsWhenTheMinDurationIsMoreThanOneYear() public {
+    function test_UpdateOptimisticGovernanceSettingsRevertsWhenTheMinDurationIsMoreThanOneYear()
+        public
+    {
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 10),
-            minDuration: 365 days + 1,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 10),
+                minDuration: 365 days + 1,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.MinDurationOutOfBounds.selector, 365 days, 365 days + 1)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.MinDurationOutOfBounds.selector, 365 days, 365 days + 1
+            )
         );
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
 
@@ -2428,7 +2977,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             skipL2: false
         });
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.MinDurationOutOfBounds.selector, 365 days, 500 days)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.MinDurationOutOfBounds.selector, 365 days, 500 days
+            )
         );
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
 
@@ -2442,25 +2993,29 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             skipL2: false
         });
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPlugin.MinDurationOutOfBounds.selector, 365 days, 1000 days)
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.MinDurationOutOfBounds.selector, 365 days, 1000 days
+            )
         );
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
     }
 
     function test_UpdateOptimisticGovernanceSettingsEmitsAnEventWhenSuccessful() public {
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 5),
-            minDuration: 15 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 5),
+                minDuration: 15 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         vm.expectEmit();
         emit OptimisticGovernanceSettingsUpdated({
@@ -2515,15 +3070,15 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         assertEq(skipL2, false);
 
         // Deploy a new optimisticPlugin instance
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 2),
-            minDuration: 0,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 15 minutes,
-            l2AggregationGracePeriod: 73 days,
-            skipL2: true
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory newSettings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 2),
+                minDuration: 0,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 15 minutes,
+                l2AggregationGracePeriod: 73 days,
+                skipL2: true
+            });
 
         optimisticPlugin = OptimisticTokenVotingPlugin(
             createProxyAndCall(
@@ -2535,8 +3090,14 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
             )
         );
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
         assertEq(minVetoRatio, uint32(RATIO_BASE / 2));
         assertEq(minDuration, 0);
         assertEq(l2InactivityPeriod, 15 minutes);
@@ -2545,7 +3106,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // updated settings
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
         newSettings = OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
@@ -2559,8 +3122,14 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         optimisticPlugin.updateOptimisticGovernanceSettings(newSettings);
 
-        (minVetoRatio, minDuration, timelockPeriod, l2InactivityPeriod, l2AggregationGracePeriod, skipL2) =
-            optimisticPlugin.governanceSettings();
+        (
+            minVetoRatio,
+            minDuration,
+            timelockPeriod,
+            l2InactivityPeriod,
+            l2AggregationGracePeriod,
+            skipL2
+        ) = optimisticPlugin.governanceSettings();
         assertEq(minVetoRatio, uint32(RATIO_BASE / 5));
         assertEq(minDuration, 15 days);
         assertEq(l2InactivityPeriod, 0);
@@ -2585,7 +3154,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         optimisticPlugin.upgradeTo(_newImplementation);
 
         assertEq(
-            optimisticPlugin.implementation(), initialImplementation, "Should still have the initial implementation"
+            optimisticPlugin.implementation(),
+            initialImplementation,
+            "Should still have the initial implementation"
         );
     }
 
@@ -2594,17 +3165,19 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
 
         // We need to call something: preparing new settings
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 5),
-            minDuration: 15 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 5),
+                minDuration: 15 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
 
         address _newImplementation = address(new OptimisticTokenVotingPlugin());
         vm.expectRevert(
@@ -2618,7 +3191,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         );
         optimisticPlugin.upgradeToAndCall(
             _newImplementation,
-            abi.encodeCall(OptimisticTokenVotingPlugin.updateOptimisticGovernanceSettings, (settings))
+            abi.encodeCall(
+                OptimisticTokenVotingPlugin.updateOptimisticGovernanceSettings, (settings)
+            )
         );
 
         assertEq(optimisticPlugin.implementation(), initialImplementation);
@@ -2640,7 +3215,9 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
     function test_UpgradeToAndCallSucceedsWhenCalledFromUpgrader() public {
         dao.grant(address(optimisticPlugin), alice, optimisticPlugin.UPGRADE_PLUGIN_PERMISSION_ID());
         dao.grant(
-            address(optimisticPlugin), alice, optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
+            address(optimisticPlugin),
+            alice,
+            optimisticPlugin.UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION_ID()
         );
 
         address _newImplementation = address(new OptimisticTokenVotingPlugin());
@@ -2648,18 +3225,20 @@ contract OptimisticTokenVotingPluginTest is AragonTest {
         vm.expectEmit();
         emit Upgraded(_newImplementation);
 
-        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings = OptimisticTokenVotingPlugin
-            .OptimisticGovernanceSettings({
-            minVetoRatio: uint32(RATIO_BASE / 5),
-            minDuration: 15 days,
-            timelockPeriod: 8 days,
-            l2InactivityPeriod: 10 minutes,
-            l2AggregationGracePeriod: 2 days,
-            skipL2: false
-        });
+        OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory settings =
+            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                minVetoRatio: uint32(RATIO_BASE / 5),
+                minDuration: 15 days,
+                timelockPeriod: 8 days,
+                l2InactivityPeriod: 10 minutes,
+                l2AggregationGracePeriod: 2 days,
+                skipL2: false
+            });
         optimisticPlugin.upgradeToAndCall(
             _newImplementation,
-            abi.encodeCall(OptimisticTokenVotingPlugin.updateOptimisticGovernanceSettings, (settings))
+            abi.encodeCall(
+                OptimisticTokenVotingPlugin.updateOptimisticGovernanceSettings, (settings)
+            )
         );
 
         assertEq(optimisticPlugin.implementation(), address(_newImplementation));

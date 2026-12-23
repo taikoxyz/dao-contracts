@@ -2,10 +2,10 @@
 
 pragma solidity ^0.8.17;
 
-import {ERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
-import {IPermissionCondition} from "@aragon/osx/core/permission/IPermissionCondition.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {OptimisticTokenVotingPlugin} from "../OptimisticTokenVotingPlugin.sol";
+import { OptimisticTokenVotingPlugin } from "../OptimisticTokenVotingPlugin.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { IPermissionCondition } from "@aragon/osx/core/permission/IPermissionCondition.sol";
+import { ERC165 } from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 
 /// @title PermissionCondition
 /// @author Aragon Association - 2023-2024
@@ -29,10 +29,16 @@ contract StandardProposalCondition is ERC165, IPermissionCondition {
     /// @param _interfaceId The ID of the interface.
     /// @return Returns `true` if the interface is supported.
     function supportsInterface(bytes4 _interfaceId) public view virtual override returns (bool) {
-        return _interfaceId == type(IPermissionCondition).interfaceId || super.supportsInterface(_interfaceId);
+        return _interfaceId == type(IPermissionCondition).interfaceId
+            || super.supportsInterface(_interfaceId);
     }
 
-    function isGranted(address _where, address _who, bytes32 _permissionId, bytes calldata _data)
+    function isGranted(
+        address _where,
+        address _who,
+        bytes32 _permissionId,
+        bytes calldata _data
+    )
         external
         view
         returns (bool isPermitted)

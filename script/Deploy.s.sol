@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Script, console} from "forge-std/Script.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {TaikoDaoFactory} from "../src/factory/TaikoDaoFactory.sol";
-import {IVotesUpgradeable} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
-import {GovernanceERC20} from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
-import {GovernanceWrappedERC20} from "@aragon/osx/token/ERC20/governance/GovernanceWrappedERC20.sol";
-import {MultisigPluginSetup} from "../src/setup/MultisigPluginSetup.sol";
-import {EmergencyMultisigPluginSetup} from "../src/setup/EmergencyMultisigPluginSetup.sol";
-import {OptimisticTokenVotingPluginSetup} from "../src/setup/OptimisticTokenVotingPluginSetup.sol";
-import {DelegationWall} from "../src/DelegationWall.sol";
-import {PluginRepoFactory} from "@aragon/osx/framework/plugin/repo/PluginRepoFactory.sol";
-import {PluginSetupProcessor} from "@aragon/osx/framework/plugin/setup/PluginSetupProcessor.sol";
-import {GovernanceERC20Mock} from "../test/mocks/GovernanceERC20Mock.sol";
-import {TaikoL1Mock} from "../test/mocks/TaikoL1Mock.sol";
-import {SecurityCouncilDrill} from "../src/SecurityCouncilDrill.sol";
-import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import { DelegationWall } from "../src/DelegationWall.sol";
+import { SecurityCouncilDrill } from "../src/SecurityCouncilDrill.sol";
+import { TaikoDaoFactory } from "../src/factory/TaikoDaoFactory.sol";
+import { EmergencyMultisigPluginSetup } from "../src/setup/EmergencyMultisigPluginSetup.sol";
+import { MultisigPluginSetup } from "../src/setup/MultisigPluginSetup.sol";
+import {
+    OptimisticTokenVotingPluginSetup
+} from "../src/setup/OptimisticTokenVotingPluginSetup.sol";
+import { GovernanceERC20Mock } from "../test/mocks/GovernanceERC20Mock.sol";
+import { TaikoL1Mock } from "../test/mocks/TaikoL1Mock.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { PluginRepoFactory } from "@aragon/osx/framework/plugin/repo/PluginRepoFactory.sol";
+import { PluginSetupProcessor } from "@aragon/osx/framework/plugin/setup/PluginSetupProcessor.sol";
+import { GovernanceERC20 } from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
+import {
+    GovernanceWrappedERC20
+} from "@aragon/osx/token/ERC20/governance/GovernanceWrappedERC20.sol";
+import {
+    IVotesUpgradeable
+} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
+import { ERC1967Proxy } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import { Script, console } from "forge-std/Script.sol";
 
 contract Deploy is Script {
     MultisigPluginSetup multisigPluginSetup;
@@ -70,13 +76,20 @@ contract Deploy is Script {
         address impl = address(new SecurityCouncilDrill());
         address proxy = address(
             new ERC1967Proxy(
-                impl, abi.encodeCall(SecurityCouncilDrill.initialize, (address(factory.getDeployment().signerList)))
+                impl,
+                abi.encodeCall(
+                    SecurityCouncilDrill.initialize, (address(factory.getDeployment().signerList))
+                )
             )
         );
         console.log("\nDeployed SecurityCouncilDrill at:", address(proxy));
     }
 
-    function getProductionSettings() internal view returns (TaikoDaoFactory.DeploymentSettings memory settings) {
+    function getProductionSettings()
+        internal
+        view
+        returns (TaikoDaoFactory.DeploymentSettings memory settings)
+    {
         console.log("Using production settings");
 
         settings = TaikoDaoFactory.DeploymentSettings({
@@ -99,8 +112,12 @@ contract Deploy is Script {
             pluginRepoFactory: PluginRepoFactory(vm.envAddress("PLUGIN_REPO_FACTORY")),
             // Plugin setup's
             multisigPluginSetup: MultisigPluginSetup(multisigPluginSetup),
-            emergencyMultisigPluginSetup: EmergencyMultisigPluginSetup(emergencyMultisigPluginSetup),
-            optimisticTokenVotingPluginSetup: OptimisticTokenVotingPluginSetup(optimisticTokenVotingPluginSetup),
+            emergencyMultisigPluginSetup: EmergencyMultisigPluginSetup(
+                emergencyMultisigPluginSetup
+            ),
+            optimisticTokenVotingPluginSetup: OptimisticTokenVotingPluginSetup(
+                optimisticTokenVotingPluginSetup
+            ),
             // Multisig members
             multisigMembers: readMultisigMembers(),
             multisigExpirationPeriod: uint32(vm.envUint("MULTISIG_PROPOSAL_EXPIRATION_PERIOD")),
@@ -111,7 +128,10 @@ contract Deploy is Script {
         });
     }
 
-    function getTestTokenSettings() internal returns (TaikoDaoFactory.DeploymentSettings memory settings) {
+    function getTestTokenSettings()
+        internal
+        returns (TaikoDaoFactory.DeploymentSettings memory settings)
+    {
         console.log("Using test token settings");
 
         address taikoBridgeAddress = address(0x1234567890);
@@ -138,8 +158,12 @@ contract Deploy is Script {
             pluginRepoFactory: PluginRepoFactory(vm.envAddress("PLUGIN_REPO_FACTORY")),
             // Plugin setup's
             multisigPluginSetup: MultisigPluginSetup(multisigPluginSetup),
-            emergencyMultisigPluginSetup: EmergencyMultisigPluginSetup(emergencyMultisigPluginSetup),
-            optimisticTokenVotingPluginSetup: OptimisticTokenVotingPluginSetup(optimisticTokenVotingPluginSetup),
+            emergencyMultisigPluginSetup: EmergencyMultisigPluginSetup(
+                emergencyMultisigPluginSetup
+            ),
+            optimisticTokenVotingPluginSetup: OptimisticTokenVotingPluginSetup(
+                optimisticTokenVotingPluginSetup
+            ),
             // Multisig members
             multisigMembers: multisigMembers,
             multisigExpirationPeriod: uint32(vm.envUint("MULTISIG_PROPOSAL_EXPIRATION_PERIOD")),
@@ -150,7 +174,13 @@ contract Deploy is Script {
         });
     }
 
-    function printDeploymentSummary(TaikoDaoFactory factory, address delegationWall) internal view {
+    function printDeploymentSummary(
+        TaikoDaoFactory factory,
+        address delegationWall
+    )
+        internal
+        view
+    {
         TaikoDaoFactory.DeploymentSettings memory settings = factory.getSettings();
         TaikoDaoFactory.Deployment memory daoDeployment = factory.getDeployment();
 
@@ -164,7 +194,9 @@ contract Deploy is Script {
         console.log("Plugins");
         console.log("- Multisig plugin:", address(daoDeployment.multisigPlugin));
         console.log("- Emergency multisig plugin:", address(daoDeployment.emergencyMultisigPlugin));
-        console.log("- Optimistic token voting plugin:", address(daoDeployment.optimisticTokenVotingPlugin));
+        console.log(
+            "- Optimistic token voting plugin:", address(daoDeployment.optimisticTokenVotingPlugin)
+        );
         console.log("");
 
         console.log("Helpers");
@@ -176,9 +208,13 @@ contract Deploy is Script {
 
         console.log("Plugin repositories");
         console.log("- Multisig plugin repository:", address(daoDeployment.multisigPluginRepo));
-        console.log("- Emergency multisig plugin repository:", address(daoDeployment.emergencyMultisigPluginRepo));
         console.log(
-            "- Optimistic token voting plugin repository:", address(daoDeployment.optimisticTokenVotingPluginRepo)
+            "- Emergency multisig plugin repository:",
+            address(daoDeployment.emergencyMultisigPluginRepo)
+        );
+        console.log(
+            "- Optimistic token voting plugin repository:",
+            address(daoDeployment.optimisticTokenVotingPluginRepo)
         );
     }
 
@@ -196,7 +232,13 @@ contract Deploy is Script {
         if (result.length == 0) revert EmptyMultisig();
     }
 
-    function createTestToken(address[] memory members, address taikoBridge) internal returns (address) {
+    function createTestToken(
+        address[] memory members,
+        address taikoBridge
+    )
+        internal
+        returns (address)
+    {
         address[] memory allTokenHolders = new address[](members.length + 1);
         for (uint256 i = 0; i < members.length; i++) {
             allTokenHolders[i] = members[i];

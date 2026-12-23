@@ -2,19 +2,31 @@
 
 pragma solidity ^0.8.17;
 
-import {ERC165Upgradeable} from "@openzeppelin/contracts-upgradeable/utils/introspection/ERC165Upgradeable.sol";
-import {IERC20Upgradeable} from "@openzeppelin/contracts-upgradeable/token/ERC20/IERC20Upgradeable.sol";
-import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {SafeCastUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/math/SafeCastUpgradeable.sol";
-import {IVotesUpgradeable} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
-import {IMembership} from "@aragon/osx/core/plugin/membership/IMembership.sol";
-import {IOptimisticTokenVoting} from "./interfaces/IOptimisticTokenVoting.sol";
+import { IOptimisticTokenVoting } from "./interfaces/IOptimisticTokenVoting.sol";
+import { IMembership } from "@aragon/osx/core/plugin/membership/IMembership.sol";
+import {
+    IVotesUpgradeable
+} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
+import { Initializable } from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    IERC20Upgradeable
+} from "@openzeppelin/contracts-upgradeable/token/ERC20/IERC20Upgradeable.sol";
+import {
+    ERC165Upgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/introspection/ERC165Upgradeable.sol";
+import {
+    SafeCastUpgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/math/SafeCastUpgradeable.sol";
 
-import {ProposalUpgradeable} from "@aragon/osx/core/plugin/proposal/ProposalUpgradeable.sol";
-import {PluginUUPSUpgradeable} from "@aragon/osx/core/plugin/PluginUUPSUpgradeable.sol";
-import {RATIO_BASE, _applyRatioCeiled, RatioOutOfBounds} from "@aragon/osx/plugins/utils/Ratio.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {ITaikoL1} from "./adapted-dependencies/ITaikoL1.sol";
+import { ITaikoL1 } from "./adapted-dependencies/ITaikoL1.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PluginUUPSUpgradeable } from "@aragon/osx/core/plugin/PluginUUPSUpgradeable.sol";
+import { ProposalUpgradeable } from "@aragon/osx/core/plugin/proposal/ProposalUpgradeable.sol";
+import {
+    RATIO_BASE,
+    RatioOutOfBounds,
+    _applyRatioCeiled
+} from "@aragon/osx/plugins/utils/Ratio.sol";
 
 import "./OptimisticTokenVotingPlugin_Layout.sol"; // DO NOT DELETE
 
@@ -114,7 +126,11 @@ contract OptimisticTokenVotingPlugin is
     /// @param l2AggregationGracePeriod The amount of extra seconds to allow for L2 veto bridging after `vetoEndDate` is reached.
     /// @param skipL2 Defines wether the plugin should ignore the voting power bridged to the L2, in terms of the token supply and L2 votes accepted.
     event OptimisticGovernanceSettingsUpdated(
-        uint32 minVetoRatio, uint64 minDuration, uint64 l2AggregationGracePeriod, uint64 l2InactivityPeriod, bool skipL2
+        uint32 minVetoRatio,
+        uint64 minDuration,
+        uint64 l2AggregationGracePeriod,
+        uint64 l2InactivityPeriod,
+        bool skipL2
     );
 
     /// @notice Emitted when a veto is cast by a voter.
@@ -170,7 +186,10 @@ contract OptimisticTokenVotingPlugin is
         IVotesUpgradeable _token,
         address _taikoL1,
         address _taikoBridge
-    ) external initializer {
+    )
+        external
+        initializer
+    {
         __PluginUUPSUpgradeable_init(_dao);
 
         if (_taikoL1 == address(0)) revert EmptyAddress();
@@ -180,7 +199,7 @@ contract OptimisticTokenVotingPlugin is
         taikoBridge = _taikoBridge;
 
         _updateOptimisticGovernanceSettings(_governanceSettings);
-        emit MembershipContractAnnounced({definingContract: address(_token)});
+        emit MembershipContractAnnounced({ definingContract: address(_token) });
     }
 
     /// @notice Checks if this or the parent contract supports an interface by its ID.
@@ -207,7 +226,14 @@ contract OptimisticTokenVotingPlugin is
     }
 
     /// @inheritdoc IOptimisticTokenVoting
-    function effectiveVotingPower(uint256 _timestamp, bool _includeL2VotingPower) public view returns (uint256) {
+    function effectiveVotingPower(
+        uint256 _timestamp,
+        bool _includeL2VotingPower
+    )
+        public
+        view
+        returns (uint256)
+    {
         uint256 _totalVotingPower = totalVotingPower(_timestamp);
         if (!_includeL2VotingPower) {
             return _totalVotingPower - bridgedVotingPower(_timestamp);
@@ -230,7 +256,9 @@ contract OptimisticTokenVotingPlugin is
 
         try taikoL1.getLastVerifiedBlock() returns (uint64, bytes32, bytes32, uint64 verifiedAt) {
             // verifiedAt < (block.timestamp - l2InactivityPeriod), written as a sum
-            if ((verifiedAt + governanceSettings.l2InactivityPeriod) < block.timestamp) return false;
+            if ((verifiedAt + governanceSettings.l2InactivityPeriod) < block.timestamp) {
+                return false;
+            }
         } catch {
             // Assume that L2 is not available if we can't read properly
             return false;
@@ -246,7 +274,8 @@ contract OptimisticTokenVotingPlugin is
     /// @inheritdoc IMembership
     function isMember(address _account) external view returns (bool) {
         // A member must own at least one token or have at least one token delegated to her/him.
-        return votingToken.getVotes(_account) > 0 || IERC20Upgradeable(address(votingToken)).balanceOf(_account) > 0;
+        return votingToken.getVotes(_account) > 0
+            || IERC20Upgradeable(address(votingToken)).balanceOf(_account) > 0;
     }
 
     /// @inheritdoc IOptimisticTokenVoting
@@ -315,8 +344,10 @@ contract OptimisticTokenVotingPlugin is
         Proposal storage proposal_ = proposals[_proposalId];
 
         bool _usingL2VotingPower = _proposalUsesL2Vetoes(proposal_);
-        uint256 _totalVotingPower = effectiveVotingPower(proposal_.parameters.snapshotTimestamp, _usingL2VotingPower);
-        uint256 _minVetoPower = _applyRatioCeiled(_totalVotingPower, proposal_.parameters.minVetoRatio);
+        uint256 _totalVotingPower =
+            effectiveVotingPower(proposal_.parameters.snapshotTimestamp, _usingL2VotingPower);
+        uint256 _minVetoPower =
+            _applyRatioCeiled(_totalVotingPower, proposal_.parameters.minVetoRatio);
         return proposal_.vetoTally >= _minVetoPower;
     }
 
@@ -360,20 +391,25 @@ contract OptimisticTokenVotingPlugin is
         IDAO.Action[] calldata _actions,
         uint256 _allowFailureMap,
         uint64 _duration
-    ) external auth(PROPOSER_PERMISSION_ID) returns (uint256 proposalId) {
+    )
+        external
+        auth(PROPOSER_PERMISSION_ID)
+        returns (uint256 proposalId)
+    {
         uint256 snapshotTimestamp;
         unchecked {
             snapshotTimestamp = block.timestamp - 1; // The snapshot timestamp must in the past to protect the transaction against backrunning transactions causing census changes.
         }
 
         // Checks
-        bool _enableL2 = isL2Available() && votingToken.getPastVotes(taikoBridge, snapshotTimestamp) > 0;
+        bool _enableL2 =
+            isL2Available() && votingToken.getPastVotes(taikoBridge, snapshotTimestamp) > 0;
         if (effectiveVotingPower(snapshotTimestamp, _enableL2) == 0) {
             revert NoVotingPower();
         }
 
         if (_duration < governanceSettings.minDuration) {
-            revert DurationOutOfBounds({limit: governanceSettings.minDuration, actual: _duration});
+            revert DurationOutOfBounds({ limit: governanceSettings.minDuration, actual: _duration });
         }
         uint64 _now = block.timestamp.toUint64();
         uint64 _vetoEndDate = _now + _duration; // Since `minDuration` will be less than 1 year, `startDate + minDuration` can only overflow if the `startDate` is after `type(uint64).max - minDuration`.
@@ -417,7 +453,12 @@ contract OptimisticTokenVotingPlugin is
         // Bypass the veto phase, the L2 grace period and the Exit Window
         if (_duration == 0) {
             proposals[proposalId].executed = true;
-            _executeProposal(dao(), proposalId, proposals[proposalId].actions, proposals[proposalId].allowFailureMap);
+            _executeProposal(
+                dao(),
+                proposalId,
+                proposals[proposalId].actions,
+                proposals[proposalId].allowFailureMap
+            );
         }
     }
 
@@ -426,13 +467,14 @@ contract OptimisticTokenVotingPlugin is
         address _voter = _msgSender();
 
         if (!canVeto(_proposalId, _voter)) {
-            revert ProposalVetoingForbidden({proposalId: _proposalId, account: _voter});
+            revert ProposalVetoingForbidden({ proposalId: _proposalId, account: _voter });
         }
 
         Proposal storage proposal_ = proposals[_proposalId];
 
         // This could re-enter, though we can assume the governance token is not malicious
-        uint256 votingPower = votingToken.getPastVotes(_voter, proposal_.parameters.snapshotTimestamp);
+        uint256 votingPower =
+            votingToken.getPastVotes(_voter, proposal_.parameters.snapshotTimestamp);
 
         // Not checking if the voter already voted, since canVeto() did it above
 
@@ -440,7 +482,7 @@ contract OptimisticTokenVotingPlugin is
         proposal_.vetoTally += votingPower;
         proposal_.vetoVoters[_voter] = true;
 
-        emit VetoCast({proposalId: _proposalId, voter: _voter, votingPower: votingPower});
+        emit VetoCast({ proposalId: _proposalId, voter: _voter, votingPower: votingPower });
     }
 
     /// @inheritdoc IOptimisticTokenVoting
@@ -451,7 +493,12 @@ contract OptimisticTokenVotingPlugin is
 
         proposals[_proposalId].executed = true;
 
-        _executeProposal(dao(), _proposalId, proposals[_proposalId].actions, proposals[_proposalId].allowFailureMap);
+        _executeProposal(
+            dao(),
+            _proposalId,
+            proposals[_proposalId].actions,
+            proposals[_proposalId].allowFailureMap
+        );
     }
 
     /// @notice Updates the governance settings.
@@ -477,7 +524,13 @@ contract OptimisticTokenVotingPlugin is
     }
 
     /// @dev Creates a new proposal ID, containing the start and end timestamps
-    function _makeProposalId(uint64 _startDate, uint64 _endDate) internal returns (uint256 proposalId) {
+    function _makeProposalId(
+        uint64 _startDate,
+        uint64 _endDate
+    )
+        internal
+        returns (uint256 proposalId)
+    {
         proposalId = uint256(_startDate) << 128 | uint256(_endDate) << 64;
         proposalId |= _createProposalId();
     }
@@ -496,7 +549,11 @@ contract OptimisticTokenVotingPlugin is
         uint64 _endDate,
         IDAO.Action[] calldata _actions,
         uint256 _allowFailureMap
-    ) internal override returns (uint256 proposalId) {
+    )
+        internal
+        override
+        returns (uint256 proposalId)
+    {
         // Returns an autoincremental number with the start and end dates
         proposalId = _makeProposalId(_startDate, _endDate);
 
@@ -512,12 +569,14 @@ contract OptimisticTokenVotingPlugin is
     }
 
     /// @notice Internal implementation
-    function _updateOptimisticGovernanceSettings(OptimisticGovernanceSettings calldata _governanceSettings) internal {
+    function _updateOptimisticGovernanceSettings(OptimisticGovernanceSettings calldata _governanceSettings)
+        internal
+    {
         // Require the minimum veto ratio value to be in the interval [0, 10^6], because `>=` comparision is used.
         if (_governanceSettings.minVetoRatio == 0) {
-            revert RatioOutOfBounds({limit: 1, actual: _governanceSettings.minVetoRatio});
+            revert RatioOutOfBounds({ limit: 1, actual: _governanceSettings.minVetoRatio });
         } else if (_governanceSettings.minVetoRatio > RATIO_BASE) {
-            revert RatioOutOfBounds({limit: RATIO_BASE, actual: _governanceSettings.minVetoRatio});
+            revert RatioOutOfBounds({ limit: RATIO_BASE, actual: _governanceSettings.minVetoRatio });
         }
 
         // MinDuration is not constrained on the lower side, since the emergency plugin needs to submit
@@ -527,7 +586,9 @@ contract OptimisticTokenVotingPlugin is
         // the expected minimum duration.
 
         if (_governanceSettings.minDuration > 365 days) {
-            revert MinDurationOutOfBounds({limit: 365 days, actual: _governanceSettings.minDuration});
+            revert MinDurationOutOfBounds({
+                limit: 365 days, actual: _governanceSettings.minDuration
+            });
         }
 
         governanceSettings = _governanceSettings;
@@ -572,20 +633,31 @@ contract OptimisticTokenVotingPlugin is
     /// @notice Internal function to check if a proposal may still receive L2 vetoes.
     /// @param proposal_ The proposal struct.
     /// @return True if the proposal may still receive L2 bridged votes, false otherwise.
-    function _proposalL2VetoAggregationOpen(Proposal storage proposal_) internal view virtual returns (bool) {
+    function _proposalL2VetoAggregationOpen(Proposal storage proposal_)
+        internal
+        view
+        virtual
+        returns (bool)
+    {
         if (proposal_.parameters.unavailableL2) {
             return false;
         }
 
-        return
-            block.timestamp.toUint64() < proposal_.parameters.vetoEndDate + governanceSettings.l2AggregationGracePeriod;
+        return block.timestamp.toUint64()
+            < proposal_.parameters.vetoEndDate + governanceSettings.l2AggregationGracePeriod;
     }
 
     /// @notice Internal function to check if a passed proposal is on the exit window perios.
     /// @param proposal_ The proposal struct.
     /// @return True if the proposal cannot be executed because the exit window hasn't elapsed yet
-    function _proposalInExitWindow(Proposal storage proposal_) internal view virtual returns (bool) {
-        uint64 exitWindowTimestamp = proposal_.parameters.vetoEndDate + governanceSettings.timelockPeriod;
+    function _proposalInExitWindow(Proposal storage proposal_)
+        internal
+        view
+        virtual
+        returns (bool)
+    {
+        uint64 exitWindowTimestamp =
+            proposal_.parameters.vetoEndDate + governanceSettings.timelockPeriod;
 
         if (!proposal_.parameters.unavailableL2) {
             exitWindowTimestamp += governanceSettings.l2AggregationGracePeriod;

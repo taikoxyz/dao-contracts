@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {Multisig} from "../src/Multisig.sol";
-import {MultisigPluginSetup} from "../src/setup/MultisigPluginSetup.sol";
+import { Multisig } from "../src/Multisig.sol";
 import {
     SignerList,
-    UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID,
-    UPDATE_SIGNER_LIST_PERMISSION_ID
+    UPDATE_SIGNER_LIST_PERMISSION_ID,
+    UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../src/SignerList.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IPluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
-import {PermissionLib} from "@aragon/osx/core/permission/PermissionLib.sol";
-import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import { MultisigPluginSetup } from "../src/setup/MultisigPluginSetup.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PermissionLib } from "@aragon/osx/core/permission/PermissionLib.sol";
+import { IPluginSetup } from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
+import { ERC1967Proxy } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
 contract MultisigPluginSetupTest is AragonTest {
     MultisigPluginSetup public pluginSetup;
@@ -29,8 +29,8 @@ contract MultisigPluginSetupTest is AragonTest {
 
     function setUp() public {
         DaoBuilder builder = new DaoBuilder();
-        (dao,,,,, signerList,,) = builder.withMultisigMember(alice).withMultisigMember(bob).withMultisigMember(carol)
-            .withMultisigMember(david).build();
+        (dao,,,,, signerList,,) = builder.withMultisigMember(alice).withMultisigMember(bob)
+            .withMultisigMember(carol).withMultisigMember(david).build();
 
         pluginSetup = new MultisigPluginSetup();
 
@@ -58,8 +58,11 @@ contract MultisigPluginSetupTest is AragonTest {
         signers = new address[](2);
         signers[0] = alice;
         signers[1] = bob;
-        signerList =
-            SignerList(createProxyAndCall(signerListBase, abi.encodeCall(SignerList.initialize, (IDAO(dao), signers))));
+        signerList = SignerList(
+            createProxyAndCall(
+                signerListBase, abi.encodeCall(SignerList.initialize, (IDAO(dao), signers))
+            )
+        );
 
         multisigSettings = Multisig.MultisigSettings({
             onlyListed: true,
@@ -80,7 +83,8 @@ contract MultisigPluginSetupTest is AragonTest {
         bytes memory installationParams = pluginSetup.encodeInstallationParameters(multisigSettings);
 
         // Decode
-        (Multisig.MultisigSettings memory outSettings) = pluginSetup.decodeInstallationParameters(installationParams);
+        (Multisig.MultisigSettings memory outSettings) =
+            pluginSetup.decodeInstallationParameters(installationParams);
 
         assertEq(outSettings.onlyListed, true, "Should be true");
         assertEq(outSettings.minApprovals, 3, "Should be 3");
@@ -92,8 +96,11 @@ contract MultisigPluginSetupTest is AragonTest {
         signers = new address[](2);
         signers[0] = alice;
         signers[1] = bob;
-        signerList =
-            SignerList(createProxyAndCall(signerListBase, abi.encodeCall(SignerList.initialize, (IDAO(dao), signers))));
+        signerList = SignerList(
+            createProxyAndCall(
+                signerListBase, abi.encodeCall(SignerList.initialize, (IDAO(dao), signers))
+            )
+        );
 
         multisigSettings = Multisig.MultisigSettings({
             onlyListed: false,
@@ -106,7 +113,8 @@ contract MultisigPluginSetupTest is AragonTest {
         bytes memory installationParams = pluginSetup.encodeInstallationParameters(multisigSettings);
 
         // Decode
-        (Multisig.MultisigSettings memory outSettings) = pluginSetup.decodeInstallationParameters(installationParams);
+        (Multisig.MultisigSettings memory outSettings) =
+            pluginSetup.decodeInstallationParameters(installationParams);
 
         assertEq(outSettings.onlyListed, false, "Should be false");
         assertEq(outSettings.minApprovals, 1, "Should be 1");
@@ -158,8 +166,9 @@ contract MultisigPluginSetupTest is AragonTest {
         (address _dummyPlugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) =
             pluginSetup.prepareInstallation(address(dao), installationParams);
 
-        MultisigPluginSetup.SetupPayload memory _payload =
-            IPluginSetup.SetupPayload({plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""});
+        MultisigPluginSetup.SetupPayload memory _payload = IPluginSetup.SetupPayload({
+            plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""
+        });
 
         // Check uninstall
         PermissionLib.MultiTargetPermission[] memory _permissionChanges =
@@ -168,15 +177,21 @@ contract MultisigPluginSetupTest is AragonTest {
         assertEq(_permissionChanges.length, 2, "Incorrect permission changes length");
         // 1
         assertEq(
-            uint256(_permissionChanges[0].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[0].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[0].where, _dummyPlugin);
         assertEq(_permissionChanges[0].who, address(dao));
         assertEq(_permissionChanges[0].condition, address(0));
-        assertEq(_permissionChanges[0].permissionId, keccak256("UPDATE_MULTISIG_SETTINGS_PERMISSION"));
+        assertEq(
+            _permissionChanges[0].permissionId, keccak256("UPDATE_MULTISIG_SETTINGS_PERMISSION")
+        );
         // 2
         assertEq(
-            uint256(_permissionChanges[1].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[1].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[1].where, _dummyPlugin);
         assertEq(_permissionChanges[1].who, address(dao));
