@@ -43,8 +43,17 @@ update_contract_layout() {
     local base_name_no_ext="${base_name%.sol}"
     local layout_file_path="${dir_path}/${base_name_no_ext}_Layout.sol"
 
+    # Generate storage layout
+    local layout_output
+    layout_output=$(FORGE_DISPLAY=plain forge inspect "${contract}" storagelayout 2>&1) || {
+        echo "❌ Failed: ${contract} (forge inspect failed)"
+        echo "$layout_output"
+        return 1
+    }
+
     # Etherscan gets the sources that the compiler lists in the metadata. A commented-out import is not
-    # among them.
+    # among them. This has to come after the storage layout: the other way around, forge caches an
+    # artifact without the layout for a contract that changed, and the layout can't be read.
     local metadata
     metadata=$(forge inspect "${contract}" metadata 2>&1) || {
         echo "❌ Failed: ${contract} (forge inspect failed)"
@@ -53,14 +62,6 @@ update_contract_layout() {
     }
     grep -qF "\"${layout_file_path}\"" <<< "$metadata" || {
         echo "❌ Failed: ${contract} (must import ./${base_name_no_ext}_Layout.sol)"
-        return 1
-    }
-
-    # Generate storage layout
-    local layout_output
-    layout_output=$(FORGE_DISPLAY=plain forge inspect "${contract}" storagelayout 2>&1) || {
-        echo "❌ Failed: ${contract} (forge inspect failed)"
-        echo "$layout_output"
         return 1
     }
 
