@@ -78,16 +78,11 @@ contract PqaiUpgradeMainnetForkTest is Test {
 
     /// @notice Proposal 1 through the standard path: 3 approvals, the veto period and the exit window.
     function test_Proposal1_StandardPath() public {
-        uint256 inFlight = _create(voters[4], new IDAO.Action[](0));
         IDAO.Action[] memory actions = _proposal1();
         uint256 pid = _passStandard(actions);
         _assertUntouched(address(v1));
         optimistic.execute(pid);
         _assertUntouched(address(v2));
-
-        // Proposals from before go on. Theirs expired on this long path, so the emergency test covers the vote
-        (bool executed,,,,,) = multisig.getProposal(inFlight);
-        assertFalse(executed);
 
         // The next one passes under the condition
         IDAO.Action[] memory next = new IDAO.Action[](1);

@@ -128,7 +128,7 @@ Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-fi
 - `setPqPublicKey()` stores an ML-KEM-768 key next to the X25519 one, for the hybrid encryption of the emergency payloads.
 - `requirePqUntil()` lets the DAO accept only the votes of the post-quantum seats that it names, for 365 days at most. It is off until a proposal turns it on, and it fails if fewer than `minSignerListLength` of the named seats are ready. It is suspended while fewer than that remain listed. `minSignerListLength` must not be below the approvals that the multisigs need.
 
-A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold. Other contracts cannot be checked from the registry: they have to be reviewed before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners keeps its vote until the DAO acts. `check()` (below) warns about it.
+A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners keeps its vote until the DAO acts. `check()` (below) warns about it.
 
 [PqaiUpgrade.s.sol](./script/PqaiUpgrade.s.sol) deploys the registry and prints the actions of the proposals:
 
@@ -142,7 +142,7 @@ forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,
 
 Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, and open proposals keep their approvals.
 
-The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851 and EIP-8151 before deploying. `test/devnet/probe.sh <rpc>` shows how the clients of a network with the fork present such an account.
+The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851, EIP-8141 and EIP-8151 before deploying. `test/devnet/probe.sh <rpc>` shows how the clients of a network with the fork present such an account.
 
 ### Delegation Wall
 

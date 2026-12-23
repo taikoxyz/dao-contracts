@@ -321,7 +321,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         return _agent == address(0) ? _account : _agent;
     }
 
-    /// @dev A Safe is controlled by ECDSA keys if the owners that they control reach its threshold. Any other contract is taken as post-quantum, because its signers cannot be known from here. People have to review the ones in a seat before the DAO approves it, and the ones that its member appoints later.
+    /// @dev A Safe is controlled by ECDSA keys if the owners that they control reach its threshold. Any other account with code is taken as post-quantum, because its signers cannot be known from here. This includes an EOA that retired its first key: the new one may be an ECDSA key too (EIP-8141), and it is not readable from another contract. People have to review the accounts of a seat before the DAO approves it, and the ones that its member appoints later.
     function _isEcdsaControlled(address _account, uint256 _depth) internal view returns (bool) {
         if (_isEcdsaKeyAlive(_account)) return true;
 
@@ -347,7 +347,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         return _controlled >= _threshold;
     }
 
-    /// @dev The rule of EIP-8151: the ECDSA key of an address works while its code is empty or an EIP-7702 delegation (0xef0100 || address). An EOA that retired the key holds 0xef0101 || address (EIP-7851).
+    /// @dev The rule of EIP-8151: the ECDSA key of an address works while its code is empty or an EIP-7702 delegation (0xef0100 || address). An EOA that retired the key holds 0xef0101 || address (EIP-7851 and EIP-8141).
     function _isEcdsaKeyAlive(address _account) internal view returns (bool) {
         uint256 _length = _account.code.length;
         return _length == 0 || (_length == 23 && _isEip7702Delegation(_account.code));

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Script, console} from "forge-std/Script.sol";
+// The other console of this version of forge-std prints nothing when there is a number
+import {Script, console2 as console} from "forge-std/Script.sol";
 import {DAO} from "@aragon/osx/core/dao/DAO.sol";
 import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
 import {Multisig} from "../src/Multisig.sol";
@@ -81,7 +82,8 @@ contract PqaiUpgradeScript is Script {
     }
 
     /// @notice Starts or extends the requirement of post-quantum seats for the given members. Zero and an empty list end it.
-    /// @dev A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here.
+    /// @dev Review the new key or wallet of each member and agent before: isPqSeat() does not see them.
+    /// A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here.
     function proposal2(EncryptionRegistryV2 _v2, uint64 _until, address[] memory _members)
         public
         view

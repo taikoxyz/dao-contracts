@@ -1161,14 +1161,22 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         }
     }
 
-    /// @dev Four stolen ECDSA keys are enough for an emergency proposal today. Not while post-quantum seats are required
-    function test_BrokenKeysDoNotPassAProposalWhileRequired() public {
+    /// @dev The same four ECDSA keys pass an emergency proposal before the requirement, and not while it lasts. On the chain a retired key does not come back, and the registry does not rely on it: it looks at the code on each vote
+    function test_EcdsaKeysPassAProposalOnlyWithoutTheRequirement() public {
         _switch();
-        _migrateCouncil();
-        _require(30 days);
-        // The attacker takes accounts outside the list, and appoints and votes with them
+        vm.roll(block.number + 1);
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         uint256 id = _createEmergency(erin, actions);
+        for (uint256 i; i < 4; i++) {
+            assertTrue(v2.isEcdsaControlled(voters[i]));
+            vm.prank(voters[i]);
+            emergencyMultisig.approve(id);
+        }
+        emergencyMultisig.execute(id, "ipfs://", actions);
+
+        _migrateCouncil();
+        _require(30 days);
+        id = _createEmergency(erin, actions);
         for (uint256 i; i < 4; i++) {
             vm.etch(voters[i], "");
             vm.prank(voters[i]);
