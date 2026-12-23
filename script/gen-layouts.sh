@@ -5,7 +5,9 @@
 # Generates storage layout as separate *_Layout.sol files. Same format as taiko-mono's
 # packages/protocol/script/gen-layouts.sh.
 #
-# Usage: ./script/gen-layouts.sh   (from the repository root)
+# Usage: ./script/gen-layouts.sh [path:contract ...]   (from the repository root)
+#
+# Without arguments, it processes all the contracts listed below.
 #
 # For each contract FooBar.sol, creates FooBar_Layout.sol with storage layout as comments.
 # Re-running the script replaces old layout files with updated ones.
@@ -25,6 +27,7 @@ contracts=(
 "src/SecurityCouncilDrill.sol:SecurityCouncilDrill"
 "src/SignerList.sol:SignerList"
 )
+[ $# -eq 0 ] || contracts=("$@")
 
 # Update storage layout for a single contract
 update_contract_layout() {
@@ -40,7 +43,15 @@ update_contract_layout() {
     local base_name_no_ext="${base_name%.sol}"
     local layout_file_path="${dir_path}/${base_name_no_ext}_Layout.sol"
 
-    grep -qF "import \"./${base_name_no_ext}_Layout.sol\";" "$file_path" || {
+    # Etherscan gets the sources that the compiler lists in the metadata. A commented-out import is not
+    # among them.
+    local metadata
+    metadata=$(forge inspect "${contract}" metadata 2>&1) || {
+        echo "❌ Failed: ${contract} (forge inspect failed)"
+        echo "$metadata"
+        return 1
+    }
+    grep -qF "\"${layout_file_path}\"" <<< "$metadata" || {
         echo "❌ Failed: ${contract} (must import ./${base_name_no_ext}_Layout.sol)"
         return 1
     }
