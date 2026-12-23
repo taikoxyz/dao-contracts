@@ -19,7 +19,8 @@ permissions:
   contents: read
 
 env:
-  FORGE_RELEASE: v1.5.1
+  # Same as taiko-mono's packages/protocol/.tool-versions: forge fmt differs between versions
+  FORGE_RELEASE: v1.4.2
 
 jobs:
   check:
@@ -100,7 +101,8 @@ jobs:
       - name: Run Forge fmt
         id: fmt
         run: |
-          forge fmt
+          # Some code only settles on the second pass
+          forge fmt && forge fmt
           git add -u -- '*.sol'
           if git diff --cached --quiet; then
             echo "Already formatted."
@@ -124,7 +126,7 @@ jobs:
         run: |
           # Pull requests from forks have no access to the token
           if [ -z "$PUSH_TOKEN" ]; then
-            echo "::error::The code is not formatted, and TAIKO_KITTY_TOKEN is not available to commit the fix. Run 'forge fmt' and commit the result."
+            echo "::error::The code is not formatted, and TAIKO_KITTY_TOKEN is not available to commit the fix. Run 'forge fmt' twice with Foundry ${FORGE_RELEASE} and commit the result."
             exit 1
           fi
           auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)

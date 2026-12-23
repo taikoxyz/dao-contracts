@@ -427,7 +427,7 @@ The CI fails if a layout file is out of date, or if a variable that exists on `m
 
 The CI runs the whole test suite on every push, pull request and merge queue entry.
 
-On pull requests it also runs `forge fmt` and commits the result to the branch, like in taiko-mono. Pull requests from forks need to run it by hand.
+On pull requests it also runs `forge fmt` and commits the result to the branch, with the same settings and Foundry version as taiko-mono. This needs the `TAIKO_KITTY_TOKEN` secret: without it (always the case on forks), the job fails and `forge fmt` has to be run by hand.
 
 See the [test tree](./TEST_TREE.md) file for a visual representation of the implemented tests.
 
