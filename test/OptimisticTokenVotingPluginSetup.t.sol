@@ -14,6 +14,7 @@ import {IPluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
 import {PermissionLib} from "@aragon/osx/core/permission/PermissionLib.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {ERC20Mock} from "./mocks/ERC20Mock.sol";
+import {DaoUnauthorized} from "@aragon/osx/core/utils/auth.sol";
 import {ITaikoL1} from "../src/adapted-dependencies/ITaikoL1.sol";
 
 contract OptimisticTokenVotingPluginSetupTest is Test {
@@ -484,7 +485,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         // proposer 1
         assertEq(
             uint256(_preparedSetupData.permissions[3].operation),
-            uint256(PermissionLib.Operation.Grant),
+            uint256(PermissionLib.Operation.GrantWithCondition),
             "Incorrect operation"
         );
         assertEq(_preparedSetupData.permissions[3].where, _plugin);
@@ -582,7 +583,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         // proposer 1
         assertEq(
             uint256(_preparedSetupData.permissions[3].operation),
-            uint256(PermissionLib.Operation.Grant),
+            uint256(PermissionLib.Operation.GrantWithCondition),
             "Incorrect operation"
         );
         assertEq(_preparedSetupData.permissions[3].where, _plugin);
@@ -687,7 +688,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         // proposer 1
         assertEq(
             uint256(_preparedSetupData.permissions[3].operation),
-            uint256(PermissionLib.Operation.Grant),
+            uint256(PermissionLib.Operation.GrantWithCondition),
             "Incorrect operation"
         );
         assertEq(_preparedSetupData.permissions[3].where, _plugin);
@@ -1062,6 +1063,58 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_wrappedToken.balanceOf(address(0x1234)), 100);
         assertEq(_wrappedToken.balanceOf(address(0x5678)), 200);
         assertEq(_wrappedToken.balanceOf(address(0x0)), 0);
+    }
+
+    /// @dev The permissions above are applied by the DAO, and the condition decides on the calls of the standard proposer
+    function testFuzz_TheInstalledPluginEnforcesTheMinimumDuration(uint64 _duration) public {
+        _duration = uint64(bound(_duration, 0, 3650 days));
+        // As on the live DAO: only the condition sets a minimum
+        (votingSettings.minDuration, votingSettings.skipL2) = (0, true);
+        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({addr: address(0), name: "T", symbol: "T"});
+        mintSettings = GovernanceERC20.MintSettings({receivers: new address[](1), amounts: new uint256[](1)});
+        (mintSettings.receivers[0], mintSettings.amounts[0]) = (alice, 1 ether);
+        (address _plugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) = pluginSetup.prepareInstallation(
+            address(dao),
+            pluginSetup.encodeInstallationParams(
+                OptimisticTokenVotingPluginSetup.InstallationParameters(
+                    votingSettings,
+                    tokenSettings,
+                    mintSettings,
+                    address(taikoL1),
+                    taikoBridge,
+                    stdProposalMinDuration,
+                    stdProposer,
+                    emergencyProposer
+                )
+            )
+        );
+        vm.prank(alice);
+        dao.applyMultiTargetPermissions(_preparedSetupData.permissions);
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 1);
+
+        OptimisticTokenVotingPlugin plugin = OptimisticTokenVotingPlugin(_plugin);
+        IDAO.Action[] memory actions = new IDAO.Action[](0);
+        vm.prank(stdProposer);
+        if (_duration < stdProposalMinDuration) {
+            vm.expectRevert(
+                abi.encodeWithSelector(
+                    DaoUnauthorized.selector, address(dao), _plugin, stdProposer, keccak256("PROPOSER_PERMISSION")
+                )
+            );
+        }
+        plugin.createProposal("", actions, 0, _duration);
+
+        // Emergency proposals have no minimum, and nobody else can propose
+        vm.prank(emergencyProposer);
+        plugin.createProposal("", actions, 0, 0);
+        vm.prank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DaoUnauthorized.selector, address(dao), _plugin, alice, keccak256("PROPOSER_PERMISSION")
+            )
+        );
+        plugin.createProposal("", actions, 0, stdProposalMinDuration);
     }
 
     // HELPERS
