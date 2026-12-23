@@ -418,6 +418,7 @@ import "./Multisig_Layout.sol"; // DO NOT DELETE
 ```
 
 - After changing the state variables of any of these contracts, run `make layout` and commit the result
+  - If it reports `storage layout missing from artifact`, your build cache is from before this setting: run `forge clean` once
 - To cover a new contract, add the import, create the empty layout file, list the contract in [gen-layouts.sh](./script/gen-layouts.sh) and run `make layout`
 
 The CI fails if a layout file is out of date, or if a variable that exists on `main` moves, changes type or gets overwritten. Only top level variables are compared: changes inside of a struct need to be reviewed by hand.
