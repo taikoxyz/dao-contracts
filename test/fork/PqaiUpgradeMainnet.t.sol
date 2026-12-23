@@ -253,6 +253,50 @@ contract PqaiUpgradeMainnetForkTest is Test {
         _passEmergency(new IDAO.Action[](0));
     }
 
+    /// @dev The agent of one member becomes a member too, and another one leaves and comes back
+    function test_NoAgentStaysWhenTheMembersChange() public {
+        _passEmergency(_proposal1());
+        vm.roll(block.number + 1);
+        uint256[] memory withAgent = new uint256[](members.length);
+        uint256 n;
+        for (uint256 i; i < members.length; i++) {
+            if (voters[i] != members[i]) withAgent[n++] = i;
+        }
+        (uint256 a, uint256 b) = (withAgent[0], withAgent[1]);
+        (address agentA, address agentB, address left) = (voters[a], voters[b], members[b]);
+
+        IDAO.Action[] memory actions = new IDAO.Action[](2);
+        actions[0] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(agentA))));
+        actions[1] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_list(left))));
+        _passEmergency(actions);
+        vm.roll(block.number + 1);
+        assertEq(v2.registeredAppointerOf(agentB), left, "Nothing has told the registry yet");
+        (voters[a], members[b], voters[b]) = (members[a], agentA, agentA);
+
+        actions = new IDAO.Action[](1);
+        actions[0] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(left))));
+        _passEmergency(actions);
+        vm.roll(block.number + 1);
+        assertEq(v2.registeredAppointerOf(agentA), address(0));
+        assertEq(v2.registeredAppointerOf(agentB), address(0));
+        members.push(left);
+        voters.push(left);
+        uint256 id = _create(members[a], new IDAO.Action[](0));
+        for (uint256 i; i < members.length; i++) {
+            assertTrue(signerList.isListed(members[i]));
+            assertTrue(multisig.canApprove(id, voters[i]));
+            (address owner,) = signerList.resolveEncryptionAccountAtBlock(voters[i], block.number - 1);
+            assertEq(owner, members[i]);
+        }
+        assertFalse(multisig.canApprove(id, agentB));
+        assertEq(signerList.addresslistLength(), members.length);
+    }
+
+    function _list(address _account) internal pure returns (address[] memory list) {
+        list = new address[](1);
+        list[0] = _account;
+    }
+
     /// @notice Gas of Multisig.approve() by each voter: with the first registry, with the new one, and while post-quantum seats are required.
     function test_GasOfAVote() public {
         uint256 id = _create(voters[0], new IDAO.Action[](0));

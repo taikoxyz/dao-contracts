@@ -21,7 +21,8 @@ interface ISafe {
 /// - Accounts with code can be appointed, because an EOA that retired its ECDSA key has code.
 /// - A post-quantum public key next to the X25519 one, for the hybrid encryption of the emergency payloads.
 /// - For a limited time, the DAO can accept the votes of the post-quantum seats that it approves, and of no other seat.
-/// @dev The multisigs resolve who votes for whom through this contract on each approval. This is why the last point needs no change on them.
+/// - A signer that leaves the SignerList loses its agent and its keys, and an agent that becomes a signer stops acting for the one that appointed it.
+/// @dev The multisigs resolve who votes for whom through this contract on each approval. This is why the DAO can choose the seats without a change on them.
 contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     /// @dev Same layout as on the first version, so that accounts() returns the same.
     struct RegisteredAccount {
@@ -101,32 +102,26 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         // Appointing ourselves is the same as unappointing
         if (_newAgent == msg.sender) _newAgent = address(0);
 
-        address _currentAgent = accounts[msg.sender].appointedAgent;
+        address _previousAppointer = registeredAppointerOf[_newAgent];
         if (!signerList.isListed(msg.sender)) {
             revert MustBeListed();
         } else if (signerList.isListed(_newAgent)) {
             // Appointing an already listed signer is not allowed, as votes would be locked
             revert AlreadyListed();
-        } else if (_newAgent == _currentAgent) {
+        } else if (_newAgent == accounts[msg.sender].appointedAgent) {
             return; // done
-        } else if (registeredAppointerOf[_newAgent] != address(0)) {
+        } else if (_previousAppointer != address(0) && signerList.isListed(_previousAppointer)) {
             revert AlreadyAppointed();
         } else if (_newAgent != address(0) && block.timestamp < pqRequiredUntil && isEcdsaControlled(_newAgent)) {
             // Whoever breaks the ECDSA key of the agent could set its post-quantum key, and vote. Also while the requirement is suspended, because the DAO's approval of the seat counts again when it resumes
             revert MustBePostQuantum(_newAgent);
         }
 
-        _register(msg.sender);
-        delete registeredAppointerOf[_currentAgent];
-        // The old agent should no longer be able to see new content
-        delete accounts[msg.sender].publicKey;
-        delete pqPublicKeys[msg.sender];
+        // The agent of a member that the DAO has removed is free
+        if (_previousAppointer != address(0)) _setAgent(_previousAppointer, address(0));
 
-        accounts[msg.sender].appointedAgent = _newAgent;
-        if (_newAgent != address(0)) {
-            registeredAppointerOf[_newAgent] = msg.sender;
-        }
-        emit AgentAppointed(msg.sender, _newAgent);
+        _register(msg.sender);
+        _setAgent(msg.sender, _newAgent);
     }
 
     /// @inheritdoc IEncryptionRegistry
@@ -176,6 +171,8 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
             if (!signerList.isListed(_account)) continue;
 
             (address _agent, bytes32 _publicKey) = _from.accounts(_account);
+            // See removeUnused()
+            if (signerList.isListed(_agent)) (_agent, _publicKey) = (address(0), 0);
             accountList.push(_account);
             accounts[_account] = RegisteredAccount(_agent, _publicKey);
             emit AgentAppointed(_account, _agent);
@@ -223,16 +220,22 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         if (_approved < _required) revert NotEnoughPqSeats(_required, _approved);
     }
 
-    /// @notice Removes the addresses on accountList which are not a signer on the SignerList
-    /// @dev Called by SignerList.addSigners()
+    /// @notice Erases the agent and the keys of the accounts that are not a signer on the SignerList, and of the signers whose agent has become a signer too
+    /// @dev Called by SignerList.addSigners() on the registry in use, after adding them. Anyone can call it, for example after the DAO removes signers, or if it added them while it used another registry.
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
-            if (!signerList.isListed(accountList[i])) {
+            address _account = accountList[i];
+            // A signer that comes back must not get its old agent back. SignerList.removeSigners() does not call this function, so what a signer has when it is added is from its previous time.
+            // A new signer that registers within the same block may have to do it again
+            if (!signerList.isListed(_account) || !signerList.isListedAtBlock(_account, block.number - 1)) {
+                _setAgent(_account, address(0));
                 // Swap it with the last element and remove it
                 accountList[i] = accountList[accountList.length - 1];
                 accountList.pop();
                 continue;
             }
+            // An agent that becomes a signer only votes for itself. Without this, the signer that appointed it could not vote
+            if (signerList.isListed(accounts[_account].appointedAgent)) _setAgent(_account, address(0));
             unchecked {
                 i++;
             }
@@ -292,7 +295,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         address _voter = _voterOf(_account);
         if (isEcdsaControlled(_account)) return false;
         if (_voter == _account) return true;
-        // An agent that is also a member only votes for itself
+        // An agent that is also a member only votes for itself. Possible until removeUnused(), if it was added while the SignerList used another registry
         return !signerList.isListed(_voter) && !isEcdsaControlled(_voter);
     }
 
@@ -371,6 +374,16 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         if (_offset != 32 || _length != _data.length / 32 - 2) return (false, new uint256[](0));
 
         return (true, abi.decode(_data, (uint256[])));
+    }
+
+    /// @dev Replaces the agent of an account, or removes it (zero), and erases its keys
+    function _setAgent(address _account, address _agent) internal {
+        delete registeredAppointerOf[accounts[_account].appointedAgent];
+        // The keys too: the old agent should no longer be able to see new content
+        accounts[_account] = RegisteredAccount(_agent, 0);
+        delete pqPublicKeys[_account];
+        if (_agent != address(0)) registeredAppointerOf[_agent] = _account;
+        emit AgentAppointed(_account, _agent);
     }
 
     function _setPublicKey(address _account, bytes32 _publicKey) internal onlyInUse {

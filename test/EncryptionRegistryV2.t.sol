@@ -113,8 +113,8 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.getRegisteredAccounts().length, 5);
     }
 
-    /// @dev On the first version too, the agent only votes for itself, and the vote of Alice is locked until she appoints someone else
-    function test_ImportsAnAgentThatIsNowAMember() public {
+    /// @dev On the first version, the agent only votes for itself, and the vote of Alice is locked until she appoints someone else. The import unlocks it
+    function test_DoesNotImportAnAgentThatIsNowAMember() public {
         _addSigner(agent);
         vm.prank(agent);
         v1.setOwnPublicKey("agent");
@@ -122,16 +122,15 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         uint256 id = _create();
         for (uint256 i; i < 2; i++) {
             assertTrue(multisig.canApprove(id, agent));
-            assertFalse(multisig.canApprove(id, alice));
+            assertEq(multisig.canApprove(id, alice), i == 1);
             (address owner,) = signerList.resolveEncryptionAccountAtBlock(agent, block.number - 1);
             assertEq(owner, agent);
             if (i == 0) _switch();
         }
-        _assertSame(alice);
-        _assertSame(agent);
-        vm.prank(alice);
-        v2.appointAgent(address(0));
-        assertTrue(multisig.canApprove(id, alice));
+        _assertRecords(alice, address(0), 0, 0);
+        _assertRecords(agent, address(0), "agent", 0);
+        assertEq(v2.registeredAppointerOf(agent), address(0));
+        assertEq(v2.getRegisteredAccounts().length, 6);
     }
 
     function test_RevertWhen_ImportingTwiceOrFromAnotherSender() public {
@@ -167,26 +166,27 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
                 done;
             }
         }
-        address[] memory before = signerList.getEncryptionAgents();
+        address[] memory recipients = signerList.getEncryptionAgents();
         address[] memory registered = v1.getRegisteredAccounts();
         _switch();
-        assertEq(abi.encode(signerList.getEncryptionAgents()), abi.encode(before), "Same recipients");
 
         uint256 n;
         for (uint256 i; i < registered.length; i++) {
             if (!signerList.isListed(registered[i])) continue;
+            (address itsAgent, bytes32 key) = v1.accounts(registered[i]);
+            // The agent only votes for itself
+            if (signerList.isListed(itsAgent)) (recipients[n], itsAgent, key) = (registered[i], address(0), 0);
+            _assertRecords(registered[i], itsAgent, key, 0);
             assertEq(v2.accountList(n++), registered[i]);
-            (address a1, bytes32 k1) = v1.accounts(registered[i]);
-            (address a2, bytes32 k2) = v2.accounts(registered[i]);
-            assertEq(a1, a2);
-            assertEq(k1, k2);
         }
         assertEq(v2.getRegisteredAccounts().length, n);
+        assertEq(abi.encode(signerList.getEncryptionAgents()), abi.encode(recipients), "Same recipients");
         for (uint256 i; i < 7; i++) {
             address appointer = v2.appointerOf(who[i]);
             if (appointer == address(0)) continue;
             assertEq(v1.appointerOf(who[i]), appointer);
             assertEq(v2.getAppointedAgent(appointer), who[i]);
+            assertFalse(signerList.isListed(who[i]), "Would lock the vote of the member");
         }
     }
 
@@ -308,6 +308,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
 
         vm.prank(alice);
         v2.appointAgent(wallet);
+        assertEq(vm.getRecordedLogs().length, 1, "One event for the change");
         (, key) = v2.accounts(alice);
         assertEq(key, 0);
         assertEq(v2.pqPublicKeyOf(alice).length, 0);
@@ -434,6 +435,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         address[3] memory added = [address(0x51), address(0x52), address(0x53)];
         for (uint256 i; i < 3; i++) {
             _addSigner(added[i]);
+            vm.roll(block.number + 1);
             assertEq(v2.getRegisteredAccounts().length, 5 + i);
             vm.startPrank(added[i]);
             if (i == 0) v2.setOwnPublicKey("1");
@@ -455,6 +457,241 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         }
     }
 
+    // Changes of the members
+
+    /// @dev Anyone can erase what the ones that left had registered
+    function test_AMemberThatLeavesLosesItsRecords() public {
+        _switch();
+        _setAllRecords();
+        uint256 open = _create();
+        uint256 openEmergency = _createEmergency();
+        _addSigner(address(0x5555));
+        _removeSigner(alice);
+        _assertRecords(alice, agent, "alice", 1);
+
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit AgentAppointed(alice, address(0));
+        vm.prank(address(0x1234));
+        v2.removeUnused();
+        _assertRecords(alice, address(0), 0, 0);
+        assertEq(v2.registeredAppointerOf(agent), address(0));
+        // The others keep theirs
+        _assertRecords(bob, wallet, "bob", 2);
+        assertEq(v2.appointerOf(wallet), bob);
+        _assertRecords(carol, address(0), bytes32(uint256(uint160(carol))), 0);
+        assertEq(v2.getRegisteredAccounts().length, 4);
+
+        // The multisigs let the ones that left vote on the proposals from before. It is still one voter for the seat
+        _assertCanApprove(open, openEmergency, agent, false);
+        _assertCanApprove(open, openEmergency, alice, true);
+        vm.roll(block.number + 1);
+        _assertCanApprove(_create(), _createEmergency(), alice, false);
+
+        vm.prank(carol);
+        v2.appointAgent(agent);
+        assertEq(v2.appointerOf(agent), carol);
+    }
+
+    /// @dev Also if nobody has called removeUnused()
+    function test_AppointsTheAgentOfAMemberThatLeft() public {
+        _switch();
+        _setAllRecords();
+        _addSigner(address(0x5555));
+        vm.prank(carol);
+        vm.expectRevert(IEncryptionRegistry.AlreadyAppointed.selector);
+        v2.appointAgent(agent);
+
+        _removeSigner(alice);
+        vm.roll(block.number + 1);
+        vm.startPrank(carol);
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit AgentAppointed(alice, address(0));
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit AgentAppointed(carol, agent);
+        v2.appointAgent(agent);
+        vm.stopPrank();
+        _assertRecords(alice, address(0), 0, 0);
+        _assertRecords(carol, agent, 0, 0);
+        assertEq(v2.registeredAppointerOf(agent), carol);
+
+        // Alice comes back, and the agent stays with Carol
+        _addSigner(alice);
+        vm.roll(block.number + 1);
+        uint256 id = _create();
+        assertTrue(multisig.canApprove(id, alice));
+        assertFalse(multisig.canApprove(id, carol));
+        vm.prank(agent);
+        multisig.approve(id, false);
+        assertTrue(multisig.hasApproved(id, carol));
+        assertFalse(multisig.hasApproved(id, alice));
+    }
+
+    /// @dev The DAO removes and adds signers without telling the registry about the first. The old agent and its keys must not come back
+    function test_AMemberThatComesBackStartsAgain() public {
+        _switch();
+        _setAllRecords();
+        _addSigner(address(0x5555));
+        _removeSigner(alice);
+        vm.roll(block.number + 1);
+        _assertRecords(alice, agent, "alice", 1);
+
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit AgentAppointed(alice, address(0));
+        _addSigner(alice);
+        _assertRecords(alice, address(0), 0, 0);
+        _assertRecords(bob, wallet, "bob", 2);
+        assertEq(v2.registeredAppointerOf(agent), address(0));
+        vm.roll(block.number + 1);
+        _assertCanApprove(_create(), _createEmergency(), agent, false);
+        _assertCanApprove(_create(), _createEmergency(), alice, true);
+
+        // She can appoint the same one again, and nothing erases it later
+        vm.prank(alice);
+        v2.appointAgent(agent);
+        v2.removeUnused();
+        _addSigner(address(0x6666));
+        _assertRecords(alice, agent, 0, 0);
+        assertEq(v2.appointerOf(agent), alice);
+    }
+
+    /// @dev If a proposal removes and adds the same signer, or there are two in a block, the signer has not left
+    function test_AMemberThatIsAddedInTheSameBlockHasNotLeft() public {
+        _switch();
+        _setAllRecords();
+        _addSigner(address(0x5555));
+        _removeSigner(alice);
+        _addSigner(alice);
+        _assertRecords(alice, agent, "alice", 1);
+        assertEq(v2.appointerOf(agent), alice);
+        assertEq(v2.getRegisteredAccounts().length, 5);
+    }
+
+    /// @dev Alice had no vote on the first version, and the council one less than it seemed
+    function test_AnAgentThatBecomesAMemberVotesForItself() public {
+        _switch();
+        _setAllRecords();
+        uint256 open = _create();
+        uint256 openEmergency = _createEmergency();
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit AgentAppointed(alice, address(0));
+        _addSigner(agent);
+        _assertRecords(alice, address(0), 0, 0);
+        _assertRecords(bob, wallet, "bob", 2);
+        assertEq(v2.registeredAppointerOf(agent), address(0));
+        assertEq(v2.getRegisteredAccounts().length, 5);
+
+        // On the proposals from before, only the first one is a member
+        _assertCanApprove(open, openEmergency, alice, true);
+        _assertCanApprove(open, openEmergency, agent, false);
+        vm.roll(block.number + 1);
+        uint256 id = _create();
+        uint256 emergencyId = _createEmergency();
+        _assertCanApprove(id, emergencyId, alice, true);
+        _assertCanApprove(id, emergencyId, agent, true);
+        vm.prank(agent);
+        multisig.approve(id, false);
+        assertTrue(multisig.hasApproved(id, agent));
+        assertFalse(multisig.hasApproved(id, alice));
+
+        // Alice registers without having to do anything before
+        vm.startPrank(alice);
+        v2.setOwnPublicKey("mine");
+        v2.setPqPublicKey(alice, _pqKey(3));
+        vm.stopPrank();
+        _assertRecords(alice, address(0), "mine", 3);
+
+        // It does not become her agent again
+        _removeSigner(agent);
+        v2.removeUnused();
+        vm.roll(block.number + 1);
+        _assertCanApprove(_create(), _createEmergency(), alice, true);
+        _assertCanApprove(_create(), _createEmergency(), agent, false);
+    }
+
+    /// @dev Whoever votes first for a seat, it counts once
+    function test_ASeatApprovesOnceWhenItsVoterChanges() public {
+        _switch();
+        uint256 id = _create();
+        uint256 emergencyId = _createEmergency();
+        vm.startPrank(agent);
+        multisig.approve(id, false);
+        emergencyMultisig.approve(emergencyId);
+        vm.stopPrank();
+        _addSigner(agent);
+        _assertCanApprove(id, emergencyId, alice, false);
+        _assertCanApprove(id, emergencyId, agent, false);
+        assertTrue(multisig.hasApproved(id, alice));
+        assertTrue(emergencyMultisig.hasApproved(emergencyId, alice));
+
+        // Someone else appoints the agent of a member that left
+        _removeSigner(agent);
+        vm.prank(bob);
+        v2.appointAgent(agent);
+        _assertCanApprove(id, emergencyId, agent, true);
+        vm.prank(agent);
+        multisig.approve(id, false);
+        (, uint16 approvals,,,,) = multisig.getProposal(id);
+        assertEq(approvals, 2);
+        assertTrue(multisig.hasApproved(id, bob));
+    }
+
+    /// @dev The approval of the DAO was for a member that is post-quantum too. The seat goes on with the member, and the new one waits for the DAO
+    function test_AnAgentBecomesAMemberWhileRequired() public {
+        _switch();
+        _migrateCouncil();
+        _require(30 days);
+        _addSigner(agent);
+        vm.roll(block.number + 1);
+        assertTrue(v2.isPqRequired());
+        uint256 id = _create();
+        uint256 emergencyId = _createEmergency();
+        _assertCanApprove(id, emergencyId, alice, true);
+        _assertCanApprove(id, emergencyId, agent, false);
+
+        council.push(agent);
+        _require(30 days);
+        _assertCanApprove(id, emergencyId, agent, true);
+        _assertCanApprove(id, emergencyId, alice, true);
+    }
+
+    /// @dev The SignerList only tells the registry in use
+    function test_AnAgentBecomesAMemberWhileNotInUse() public {
+        _switch();
+        _migrateCouncil();
+        _setRegistry(address(v1));
+        _addSigner(agent);
+        _setRegistry(address(v2));
+        vm.roll(block.number + 1);
+        _assertCanApprove(_create(), _createEmergency(), alice, false);
+        assertFalse(v2.isPqSeat(alice));
+        assertTrue(v2.isPqSeat(agent));
+
+        v2.removeUnused();
+        _assertCanApprove(_create(), _createEmergency(), alice, true);
+        assertTrue(v2.isPqSeat(alice));
+    }
+
+    /// @dev Alice and Bob have an agent and all the keys
+    function _setAllRecords() internal {
+        vm.prank(bob);
+        v2.appointAgent(wallet);
+        vm.startPrank(wallet);
+        v2.setPublicKey(bob, "bob");
+        v2.setPqPublicKey(bob, _pqKey(2));
+        vm.stopPrank();
+        vm.prank(agent);
+        v2.setPqPublicKey(alice, _pqKey(1));
+        vm.roll(block.number + 1);
+    }
+
+    /// @param _pqSeed See _pqKey(). Zero for none
+    function _assertRecords(address _account, address _agent, bytes32 _key, uint256 _pqSeed) internal {
+        (address itsAgent, bytes32 key) = v2.accounts(_account);
+        assertEq(itsAgent, _agent);
+        assertEq(key, _key);
+        assertEq(v2.pqPublicKeyOf(_account), _pqSeed == 0 ? bytes("") : _pqKey(_pqSeed));
+    }
+
     // List of accounts
 
     function test_AddingSignersCleansTheList() public {
@@ -467,12 +704,13 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.getRegisteredAccounts().length, 4);
     }
 
-    /// @dev Anyone can call it, and it only drops the ones that are not listed
+    /// @dev Anyone can call it, and it only drops the ones that are not listed, with all that they had
     function testFuzz_RemovesTheUnusedAccounts(uint8 _removed, address _anyone) public {
         for (uint256 i; i < 5; i++) {
             _addSigner(address(uint160(0x51 + i)));
         }
         _switch();
+        _setAllRecords();
         uint256 left;
         for (uint256 i; i < council.length; i++) {
             if (_removed & (1 << i) == 0) left++;
@@ -487,6 +725,15 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
             for (uint256 j; j < i; j++) {
                 assertTrue(list[i] != list[j]);
             }
+        }
+        address[3] memory agents = [agent, wallet, address(0)];
+        bytes32[3] memory keys = [bytes32("alice"), "bob", bytes32(uint256(uint160(carol)))];
+        for (uint256 i; i < 3; i++) {
+            bool gone = _removed & (1 << i) != 0;
+            _assertRecords(
+                council[i], gone ? address(0) : agents[i], gone ? bytes32(0) : keys[i], gone ? 0 : (i + 1) % 3
+            );
+            assertEq(v2.registeredAppointerOf(agents[i]), gone || i == 2 ? address(0) : council[i]);
         }
     }
 
@@ -622,10 +869,13 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         vm.etch(alice, "");
         assertFalse(v2.isPqSeat(alice));
         _migrate(alice);
-        // An agent that is also a member only votes for itself
+        // An agent that becomes a member only votes for itself, and Alice votes herself
         _addSigner(agent);
-        assertFalse(v2.isPqSeat(alice));
+        assertTrue(v2.isPqSeat(alice));
         assertTrue(v2.isPqSeat(agent));
+        vm.etch(agent, "");
+        assertTrue(v2.isPqSeat(alice));
+        assertFalse(v2.isPqSeat(agent));
     }
 
     // Requirement
@@ -779,10 +1029,6 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         council.push(agent);
         council.push(address(emptyWallet));
         council.push(address(0));
-        _expectNotEnough(3);
-        // An agent that becomes a member votes for itself only
-        _addSigner(agent);
-        assertFalse(v2.isPqSeat(alice));
         _expectNotEnough(3);
         _migrate(david);
         assertEq(v2.pqRequiredUntil(), 0);

@@ -45,6 +45,7 @@ interface IEncryptionRegistryV2 is IEncryptionRegistry {
     function setPqPublicKey(address accountOwner, bytes calldata publicKey) external;
 
     /// @notice Copies the appointments and the keys of the listed signers from the registry in use. Only the DAO, in the same proposal that switches the SignerList to this contract.
+    /// @dev Except those of a signer whose agent is a signer too. See EncryptionRegistryV2.removeUnused()
     function importAccounts(EncryptionRegistry from) external;
 
     /// @notice Until the given date, only the seats of the given members can vote, and only those that are post-quantum when this is executed. Zero ends it. Only the DAO.

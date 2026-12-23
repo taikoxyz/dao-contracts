@@ -20,7 +20,7 @@ contract EncryptionRegistryOnV2Test is EncryptionRegistryTest {
         assertTrue(registry.supportsInterface(type(IEncryptionRegistryV2).interfaceId));
     }
 
-    /// @dev The only intended difference: after the fork, migrated accounts have code
+    /// @dev The only intended difference that these suites see: after the fork, migrated accounts have code
     function test_ShouldRevertWhenAppointingContracts() public override {
         vm.prank(alice);
         registry.appointAgent(address(dao));

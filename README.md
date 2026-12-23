@@ -127,6 +127,8 @@ Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-fi
 - Accounts with code can be appointed. An EOA that retires its ECDSA key (EIP-7851) has code, and the first version rejects it.
 - `setPqPublicKey()` stores an ML-KEM-768 key next to the X25519 one, for the hybrid encryption of the emergency payloads.
 - `requirePqUntil()` lets the DAO accept only the votes of the post-quantum seats that it names, for 365 days at most. It is off until a proposal turns it on, and it fails if fewer than `minSignerListLength` of the named seats are ready. It is suspended while fewer than that remain listed. `minSignerListLength` must not be below the approvals that the multisigs need.
+- A signer that leaves the list loses its agent and its keys, at the latest when it is added again. Its agent can be appointed by others. On the first version, the agent stays, also if the signer comes back.
+- An agent that becomes a signer only votes for itself, and the signer that had appointed it votes itself. On the first version, the latter cannot vote until it appoints someone else.
 
 A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners keeps its vote until the DAO acts. `check()` (below) warns about it.
 

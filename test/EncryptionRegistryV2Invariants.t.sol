@@ -18,6 +18,11 @@ contract OpenRegistryV2 is EncryptionRegistryV2 {
     function isKeyAlive(address _account) external view returns (bool) {
         return _isEcdsaKeyAlive(_account);
     }
+
+    function hasRecords(address _account) external view returns (bool) {
+        return accounts[_account].appointedAgent != address(0) || accounts[_account].publicKey != 0
+            || pqPublicKeys[_account].length != 0;
+    }
 }
 
 /// @notice Everything that members, agents, strangers and the DAO can do, in any order. Failed calls are fine.
@@ -35,6 +40,8 @@ contract CouncilHandler is Test {
     mapping(uint256 => mapping(address => bool)) named;
     bool suspended;
     uint64 until;
+    /// @dev Whether the DAO has added signers while it used the first version, and nobody has called removeUnused() since then
+    bool public missedSigners;
 
     constructor(
         SignerList _signerList,
@@ -98,7 +105,20 @@ contract CouncilHandler is Test {
     }
 
     function addSigner(uint256 _who) external {
+        address who = _pick(_who);
+        (address agent,) = v2.accounts(who);
+        address appointer = v2.registeredAppointerOf(who);
+        uint256 before = count["add"];
         _call("add", dao, address(signerList), abi.encodeCall(signerList.addSigners, (_one(_who))));
+        if (count["add"] == before) return;
+        (EncryptionRegistry current,) = signerList.settings();
+        missedSigners = address(current) != address(v2);
+        if (missedSigners) return;
+
+        if (agent != address(0)) count["return"]++;
+        if (appointer != address(0)) count["promote"]++;
+        assertFalse(v2.hasRecords(who), "The new signer has the records of a previous time");
+        assertEq(v2.registeredAppointerOf(who), address(0), "The new signer is still an agent");
     }
 
     function removeSigner(uint256 _who) external {
@@ -143,6 +163,10 @@ contract CouncilHandler is Test {
 
     function clean(uint256 _from) external {
         _call("clean", _pick(_from), address(v2), abi.encodeCall(v2.removeUnused, ()));
+        missedSigners = false;
+        for (uint256 i; i < pool.length; i++) {
+            assertTrue(signerList.isListed(pool[i]) || !v2.hasRecords(pool[i]), "It has left some records");
+        }
     }
 
     function wait_(uint256 _seconds) external {
@@ -248,7 +272,7 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             seed = uint256(keccak256(abi.encode(seed)));
             this.step(seed, i % 10 == 0);
         }
-        string[16] memory all = [
+        string[18] memory all = [
             "appoint",
             "unappoint",
             "key",
@@ -264,7 +288,9 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             "suspended",
             "resumed",
             "newcomer",
-            "appointSuspended"
+            "appointSuspended",
+            "return",
+            "promote"
         ];
         for (uint256 i; i < all.length; i++) {
             assertGt(handler.count(all[i]), 0, all[i]);
@@ -325,11 +351,12 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             assertTrue(v2.isPqSeat(owner), "ECDSA controls the member or the voter");
         }
 
-        // Each member has a voter, unless the requirement or the agent (when it is also a member) prevents it
+        // Each member has a voter, unless the requirement prevents it, or its agent became a member while the first version was in use
         if (!signerList.isListed(_who)) return;
         address itsVoter = _itsAgent == address(0) ? _who : _itsAgent;
         (owner, voter) = signerList.resolveEncryptionAccountAtBlock(itsVoter, block.number - 1);
         bool blocked = itsVoter != _who && signerList.isListed(itsVoter);
+        assertTrue(!blocked || handler.missedSigners(), "The agent became a member, and locks the vote");
         assertEq(owner == _who && voter == itsVoter, !blocked && v2.canVote(_who), "The seat has lost its vote");
         if (!_isRequired) assertTrue(v2.canVote(_who), "Nobody loses the vote without a requirement");
     }
@@ -340,6 +367,14 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             for (uint256 j; j < i; j++) {
                 assertTrue(list[i] != list[j], "Registered twice");
             }
+        }
+        for (uint256 i; i < handler.poolLength(); i++) {
+            address who = handler.pool(i);
+            bool registered;
+            for (uint256 j; j < list.length; j++) {
+                if (list[j] == who) registered = true;
+            }
+            assertTrue(registered || !open.hasRecords(who), "It has records, and removeUnused() does not see it");
         }
         address[] memory recipients = signerList.getEncryptionAgents();
         for (uint256 i; i < recipients.length; i++) {
