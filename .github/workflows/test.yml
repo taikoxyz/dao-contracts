@@ -55,6 +55,7 @@ jobs:
         id: layout
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          python3 script/test_gen_layouts.py
           ./script/gen-layouts.sh
           if [ -n "$(git status --porcelain -- 'src/*_Layout.sol')" ]; then
             git --no-pager diff -- 'src/*_Layout.sol'
@@ -81,8 +82,8 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # SECURITY: the only job that sees TAIKO_KITTY_TOKEN. It runs no code of the pull request
-    # (forge fmt only parses the files), and only the last step gets the token.
+    # SECURITY: the only job that sees the key of the GitHub App. It runs no code of the pull request
+    # (forge fmt only parses the files), and the token is created after forge fmt has finished.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,19 +117,35 @@ jobs:
             --author="${GITHUB_ACTOR} <${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com>"
           echo "push=true" >> "$GITHUB_OUTPUT"
 
-      # TAIKO_KITTY_TOKEN rather than GITHUB_TOKEN: a push made with GITHUB_TOKEN doesn't start the CI,
-      # so the formatted commit would go untested.
+      - name: Check that the formatted code can be pushed
+        if: steps.fmt.outputs.push == 'true'
+        env:
+          # Pull requests from forks have no access to the key
+          CAN_PUSH: ${{ vars.CI_APP_CLIENT_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$CAN_PUSH" != true ]; then
+            echo "::error::The code is not formatted, and CI_APP_CLIENT_ID or CI_APP_PRIVATE_KEY is not available to commit the fix. Run 'forge fmt' twice with Foundry ${FORGE_RELEASE} and commit the result."
+            exit 1
+          fi
+
+      # A GitHub App rather than GITHUB_TOKEN: a push made with GITHUB_TOKEN doesn't start the CI,
+      # so the formatted commit would go untested. The token only works for this repository, and is
+      # revoked at the end of the job.
+      - name: Create the push token
+        id: app-token
+        if: steps.fmt.outputs.push == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Push the formatted code
         if: steps.fmt.outputs.push == 'true'
         env:
-          PUSH_TOKEN: ${{ secrets.TAIKO_KITTY_TOKEN }}
+          PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          # Pull requests from forks have no access to the token
-          if [ -z "$PUSH_TOKEN" ]; then
-            echo "::error::The code is not formatted, and TAIKO_KITTY_TOKEN is not available to commit the fix. Run 'forge fmt' twice with Foundry ${FORGE_RELEASE} and commit the result."
-            exit 1
-          fi
           auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
           # Not forced: if the branch moved meanwhile, the push is rejected and the newer run formats it.
