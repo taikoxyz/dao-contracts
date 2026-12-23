@@ -10,6 +10,7 @@ import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlug
 import { SignerList } from "../../src/SignerList.sol";
 import { StandardProposalCondition } from "../../src/conditions/StandardProposalCondition.sol";
 import { VmState } from "../base/PqCouncilTest.sol";
+import { DeployedEncryptionRegistry } from "../deployed/DeployedEncryptionRegistry.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
 import { Test } from "forge-std/Test.sol";
@@ -85,6 +86,22 @@ contract PqaiUpgradeMainnetForkTest is Test {
             "Every member must have registered a key"
         );
         (v2, condition) = new PqaiUpgradeScript().deploy();
+    }
+
+    /// @notice The local tests start from a copy of the live registry. Only the hash of the sources differs
+    function test_TheLocalTestsUseTheLiveRegistry() public {
+        bytes memory copy = address(new DeployedEncryptionRegistry(signerList)).code;
+        assertEq(_withoutMetadata(copy), _withoutMetadata(address(v1).code));
+    }
+
+    /// @dev The last two bytes are the length of the metadata
+    function _withoutMetadata(bytes memory _code) internal pure returns (bytes memory code) {
+        uint256 size =
+            uint256(uint8(_code[_code.length - 2])) * 256 + uint8(_code[_code.length - 1]);
+        code = new bytes(_code.length - size - 2);
+        for (uint256 i; i < code.length; i++) {
+            code[i] = _code[i];
+        }
     }
 
     /// @notice Proposal 1 through the standard path: 3 approvals, the veto period and the exit window.

@@ -6,7 +6,7 @@ import { EncryptionRegistry } from "../EncryptionRegistry.sol";
 import { IEncryptionRegistry } from "./IEncryptionRegistry.sol";
 
 interface IEncryptionRegistryV2 is IEncryptionRegistry {
-    /// @notice Emitted when the ML-KEM-768 key of an account is defined
+    /// @notice Emitted when the ML-KEM-768 key of an account is defined, or erased (empty) because the account is no longer listed
     event PqPublicKeySet(address account, bytes publicKey);
 
     /// @notice Emitted when the DAO starts, extends or ends (zero) the requirement of post-quantum seats

@@ -11,6 +11,7 @@ import {
     UPDATE_SIGNER_LIST_PERMISSION_ID,
     UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../../src/SignerList.sol";
+import { DeployedEncryptionRegistry } from "../deployed/DeployedEncryptionRegistry.sol";
 import { DaoBuilder } from "../helpers/DaoBuilder.sol";
 import { WalletMock } from "../mocks/WalletMocks.sol";
 import { AragonTest } from "./AragonTest.sol";
@@ -24,7 +25,7 @@ interface VmState {
     function revertToState(uint256 id) external returns (bool);
 }
 
-/// @notice A DAO with the settings of the one on mainnet: 5 members, one of them with an agent, 3 approvals for the standard multisig, 4 for the emergency one, 10 + 7 days, and the DAO as the only owner.
+/// @notice A DAO with the settings of the one on mainnet: 5 members, one of them with an agent, 3 approvals for the standard multisig, 4 for the emergency one, 10 + 7 days, the registry as deployed, and the DAO as the only owner.
 abstract contract PqCouncilTest is AragonTest {
     VmState constant vmState = VmState(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -56,10 +57,11 @@ abstract contract PqCouncilTest is AragonTest {
 
         DaoBuilder _builder = new DaoBuilder().withMultisigMember(alice).withMultisigMember(bob)
             .withMultisigMember(carol).withMultisigMember(david).withMultisigMember(erin);
-        (dao, optimisticPlugin, multisig, emergencyMultisig,, signerList, v1,) = _builder.withMinApprovals(
+        (dao, optimisticPlugin, multisig, emergencyMultisig,, signerList,,) = _builder.withMinApprovals(
                 3
             ).withDuration(DURATION).withTimelock(EXIT_WINDOW).withMinDuration(0).withSkipL2()
             .build();
+        v1 = EncryptionRegistry(address(new DeployedEncryptionRegistry(signerList)));
 
         vm.startPrank(alice);
         dao.grant(address(dao), address(dao), dao.ROOT_PERMISSION_ID());

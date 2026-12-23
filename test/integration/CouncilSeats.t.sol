@@ -28,7 +28,7 @@ contract CouncilSeatsTest is AragonTest {
     address immutable agent = address(0xa9e47);
     address immutable otherAgent = address(0xa9e48);
 
-    function setUp() public {
+    function setUp() public virtual {
         // As on a real chain, where the timestamp is far greater than the block number
         vm.warp(1_700_000_000);
         vm.roll(20_000_000);
@@ -112,7 +112,7 @@ contract CouncilSeatsTest is AragonTest {
     }
 
     /// @dev Without a clean-up in between, nothing changes for the signer that comes back
-    function test_AnAgentThatWasNeverDismissedStandsForTheSignerThatComesBack() public {
+    function test_AnAgentThatWasNeverDismissedStandsForTheSignerThatComesBack() public virtual {
         _removeSigner(david);
         _addSigner(david);
 

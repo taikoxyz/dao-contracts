@@ -115,7 +115,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.getRegisteredAccounts().length, 5);
     }
 
-    /// @dev On the first version, the agent only votes for itself, and the vote of Alice is locked until she appoints someone else. The import unlocks it
+    /// @dev On the deployed version, the agent only votes for itself, and the vote of Alice is locked until she changes her agent. The import unlocks it
     function test_DoesNotImportAnAgentThatIsNowAMember() public {
         _addSigner(agent);
         vm.prank(agent);
@@ -147,8 +147,9 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         v2.importAccounts(v1);
     }
 
-    /// @dev Whatever happened on the first version, nobody votes for someone else after the switch
-    function testFuzz_ImportsAnyState(uint256[16] calldata _seeds) public {
+    /// @dev Whatever happened on the first version, as deployed or as corrected later, nobody votes for someone else after the switch
+    function testFuzz_ImportsAnyState(uint256[16] calldata _seeds, bool _corrected) public {
+        if (_corrected) _useCorrectedV1();
         address[7] memory who = [alice, bob, carol, erin, agent, address(0x1111), address(0x2222)];
         for (uint256 i; i < _seeds.length; i++) {
             uint256 kind = (_seeds[i] >> 16) % 6;
@@ -227,7 +228,13 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
     }
 
     /// @dev Same calls on both versions, same results, for accounts without code
-    function testFuzz_MatchesTheFirstVersion(uint256[12] calldata _seeds) public {
+    function testFuzz_MatchesTheFirstVersion(
+        uint256[12] calldata _seeds,
+        bool _corrected
+    )
+        public
+    {
+        if (_corrected) _useCorrectedV1();
         _switch();
         address[6] memory who = [alice, bob, carol, agent, address(0x1111), address(0x2222)];
         for (uint256 i; i < _seeds.length; i++) {
@@ -243,6 +250,20 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
                 _assertSame(who[j]);
             }
             assertEq(abi.encode(v1.getRegisteredAccounts()), abi.encode(v2.getRegisteredAccounts()));
+        }
+    }
+
+    /// @dev The registry of src/ in place of the deployed one, with the same accounts
+    function _useCorrectedV1() internal {
+        v1 = new EncryptionRegistry(signerList);
+        _setRegistry(address(v1));
+        vm.prank(alice);
+        v1.appointAgent(agent);
+        vm.prank(agent);
+        v1.setPublicKey(alice, "alice");
+        for (uint256 i = 1; i < council.length; i++) {
+            vm.prank(council[i]);
+            v1.setOwnPublicKey(bytes32(uint256(uint160(council[i]))));
         }
     }
 
@@ -477,8 +498,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _removeSigner(alice);
         _assertRecords(alice, agent, "alice", 1);
 
-        vm.expectEmit(true, true, true, true, address(v2));
-        emit AgentAppointed(alice, address(0));
+        _expectErased(alice);
         vm.prank(address(0x1234));
         v2.removeUnused();
         _assertRecords(alice, address(0), 0, 0);
@@ -512,8 +532,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _removeSigner(alice);
         vm.roll(block.number + 1);
         vm.startPrank(carol);
-        vm.expectEmit(true, true, true, true, address(v2));
-        emit AgentAppointed(alice, address(0));
+        _expectErased(alice);
         vm.expectEmit(true, true, true, true, address(v2));
         emit AgentAppointed(carol, agent);
         v2.appointAgent(agent);
@@ -543,8 +562,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         vm.roll(block.number + 1);
         _assertRecords(alice, agent, "alice", 1);
 
-        vm.expectEmit(true, true, true, true, address(v2));
-        emit AgentAppointed(alice, address(0));
+        _expectErased(alice);
         _addSigner(alice);
         _assertRecords(alice, address(0), 0, 0);
         _assertRecords(bob, wallet, "bob", 2);
@@ -617,7 +635,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.appointerOf(agent), alice);
     }
 
-    /// @dev Alice had no vote on the first version, and the council one less than it seemed
+    /// @dev On the deployed version Alice had no vote, and the council one less than it seemed
     function test_AnAgentThatBecomesAMemberVotesForItself() public {
         _switch();
         _setAllRecords();
@@ -720,6 +738,43 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         v2.removeUnused();
         _assertCanApprove(_create(), _createEmergency(), alice, true);
         assertTrue(v2.isPqSeat(alice));
+    }
+
+    /// @dev The web app follows the events. There is one for each thing that is erased, and none for what was not there
+    function test_ErasingTellsWhatWasThere() public {
+        _switch();
+        _addSigner(address(0x51));
+        _addSigner(address(0x52));
+        vm.startPrank(address(0x51));
+        v2.setPqPublicKey(address(0x51), _pqKey(1));
+        vm.stopPrank();
+        vm.startPrank(address(0x52));
+        v2.appointAgent(wallet);
+        v2.appointAgent(address(0));
+        vm.stopPrank();
+        _removeSigner(address(0x51));
+        _removeSigner(address(0x52));
+        _removeSigner(erin);
+
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit PublicKeySet(erin, 0);
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit PqPublicKeySet(address(0x51), "");
+        vm.recordLogs();
+        v2.removeUnused();
+        assertEq(vm.getRecordedLogs().length, 2);
+        assertEq(v2.getRegisteredAccounts().length, 4);
+        v2.removeUnused();
+        assertEq(vm.getRecordedLogs().length, 0);
+    }
+
+    function _expectErased(address _account) internal {
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit AgentAppointed(_account, address(0));
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit PublicKeySet(_account, 0);
+        vm.expectEmit(true, true, true, true, address(v2));
+        emit PqPublicKeySet(_account, "");
     }
 
     /// @dev Alice and Bob have an agent and all the keys

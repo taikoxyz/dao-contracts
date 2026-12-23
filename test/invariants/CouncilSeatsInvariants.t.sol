@@ -156,7 +156,7 @@ contract CouncilSeatsInvariants is AragonTest {
     EncryptionRegistry registry;
     CouncilHandler handler;
 
-    function setUp() public {
+    function setUp() public virtual {
         DAO dao;
         DaoBuilder builder = new DaoBuilder().withMultisigMember(alice).withMultisigMember(bob)
             .withMultisigMember(carol).withMultisigMember(david);
@@ -182,7 +182,7 @@ contract CouncilSeatsInvariants is AragonTest {
 
     /// forge-config: default.invariant.runs = 48
     /// forge-config: default.invariant.depth = 80
-    function invariant_EachSeatHasOneVoter() public {
+    function invariant_EachSeatHasOneVoter() public virtual {
         _check();
     }
 

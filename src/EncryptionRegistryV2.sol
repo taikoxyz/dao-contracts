@@ -21,7 +21,7 @@ interface ISafe {
 /// - Accounts with code can be appointed, because an EOA that retired its ECDSA key has code.
 /// - A post-quantum public key next to the X25519 one, for the hybrid encryption of the emergency payloads.
 /// - For a limited time, the DAO can accept the votes of the post-quantum seats that it approves, and of no other seat.
-/// - A signer that leaves the SignerList loses its agent and its keys, and an agent that becomes a signer stops acting for the one that appointed it.
+/// - A signer that leaves the SignerList and comes back starts again, also if nobody has called removeUnused() in between.
 /// @dev The multisigs resolve who votes for whom through this contract on each approval. This is why the DAO can choose the seats without a change on them.
 contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     /// @dev Same layout as on the first version, so that accounts() returns the same.
@@ -121,7 +121,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         }
 
         // The agent of a member that the DAO has removed is free
-        if (_previousAppointer != address(0)) _setAgent(_previousAppointer, address(0));
+        if (_previousAppointer != address(0)) _forget(_previousAppointer);
 
         _register(msg.sender);
         _setAgent(msg.sender, _newAgent);
@@ -241,7 +241,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
                 !signerList.isListed(_account)
                     || !signerList.isListedAtBlock(_account, block.number - 1)
             ) {
-                _setAgent(_account, address(0));
+                _forget(_account);
                 // Swap it with the last element and remove it
                 accountList[i] = accountList[accountList.length - 1];
                 accountList.pop();
@@ -423,6 +423,19 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         delete pqPublicKeys[_account];
         if (_agent != address(0)) registeredAppointerOf[_agent] = _account;
         emit AgentAppointed(_account, _agent);
+    }
+
+    /// @dev Erases all that an account has registered. Same events as on the first version, one for each thing that it had
+    function _forget(address _account) internal {
+        RegisteredAccount memory _registered = accounts[_account];
+        if (_registered.appointedAgent != address(0)) {
+            delete registeredAppointerOf[_registered.appointedAgent];
+            emit AgentAppointed(_account, address(0));
+        }
+        if (_registered.publicKey != 0) emit PublicKeySet(_account, 0);
+        if (pqPublicKeys[_account].length != 0) emit PqPublicKeySet(_account, "");
+        delete accounts[_account];
+        delete pqPublicKeys[_account];
     }
 
     function _setPublicKey(address _account, bytes32 _publicKey) internal onlyInUse {
