@@ -107,7 +107,8 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
     }
 
     /// @notice Removes the addresses on accountList which are not a signer on the SignerList, along with their appointed agent and their public key. Unappoints the agents that have become signers.
-    /// @dev SignerList.addSigners() calls it, which is the only way for an appointed agent to become a signer. Anyone can call it.
+    /// @dev SignerList.addSigners() calls it after adding the signers, which is the only way for an appointed agent to become a signer. Anyone can call it.
+    /// @dev SignerList.removeSigners() does not call it: an account that is removed and added back with no call in between keeps its agent and its public key.
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
             address _account = accountList[i];

@@ -91,6 +91,27 @@ contract CouncilSeatsTest is AragonTest {
         assertFalse(emergencyMultisig.hasApproved(emergencyId, agent));
     }
 
+    /// @dev What a proposal does to make a signer register again
+    function test_ASignerThatIsRemovedCleanedAndAddedBackAtOnceRegistersAgain() public {
+        vm.startPrank(alice);
+        signerList.removeSigners(_one(david));
+        registry.removeUnused();
+        signerList.addSigners(_one(david));
+        vm.stopPrank();
+        vm.roll(block.number + 1);
+
+        (address itsAgent, bytes32 publicKey) = registry.accounts(david);
+        assertEq(itsAgent, address(0));
+        assertEq(publicKey, bytes32(0));
+        assertEq(registry.appointerOf(agent), address(0));
+        assertEq(signerList.getEncryptionAgents().length, 0);
+
+        (uint256 id, uint256 emergencyId) = _createProposals(alice);
+        _assertVoter(id, emergencyId, david, david);
+        _assertCannotAct(id, emergencyId, agent);
+    }
+
+    /// @dev Without a clean-up in between, nothing changes for the signer that comes back
     function test_AnAgentThatWasNeverDismissedStandsForTheSignerThatComesBack() public {
         _removeSigner(david);
         _addSigner(david);
