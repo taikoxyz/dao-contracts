@@ -51,9 +51,7 @@ contract PqaiUpgradeScript is Script {
 
         console.log("EncryptionRegistryV2", address(_v2));
         console.log("StandardProposalCondition", address(_condition));
-        console.log(
-            "Members that the first registry does not have:", unregistered(deployment().registryV1)
-        );
+        console.log("Members that have to register again:", unregistered(deployment().registryV1));
         _print("Proposal 1", proposal1(_v2, _condition));
         _print("Rollback of the registry", rollback(_v2));
     }
@@ -185,14 +183,16 @@ contract PqaiUpgradeScript is Script {
     }
 
     /// @notice The listed members that have no agent and no key on the given registry. The import does not include them, and they have to register again.
-    /// @dev Someone who left and came back may be missing, even if the first registry still returns their data.
+    /// @dev Someone who left and came back may be missing, even if the first registry still returns their data. And the import leaves out the agent and the key of a member whose agent is a member too.
     function unregistered(EncryptionRegistry _registry) public view returns (uint256) {
         SignerList _signerList = deployment().signerList;
         address[] memory _members = _registry.getRegisteredAccounts();
         uint256 _listed;
         for (uint256 i = 0; i < _members.length; i++) {
             // The registry keeps a removed signer until the next one is added
-            if (_signerList.isListed(_members[i])) _listed++;
+            if (!_signerList.isListed(_members[i])) continue;
+            (address _agent,) = _registry.accounts(_members[i]);
+            if (_agent == address(0) || !_signerList.isListed(_agent)) _listed++;
         }
         return _signerList.addresslistLength() - _listed;
     }

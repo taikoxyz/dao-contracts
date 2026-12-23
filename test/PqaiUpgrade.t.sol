@@ -337,6 +337,13 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _addSigner(address(0x51));
         _addSigner(erin);
         assertEq(script.unregistered(v1), 2);
+        // The import leaves out the agent and the key of Alice
+        _addSigner(agent);
+        assertEq(script.unregistered(v1), 4);
+        _passEmergency(_proposal1());
+        assertEq(script.unregistered(EncryptionRegistry(address(v2))), 3, "Alice is on the list");
+        (, bytes32 key) = v2.accounts(alice);
+        assertEq(key, 0);
     }
 
     function test_Proposal2_OnlyNamesSeatsThatAreReady() public {

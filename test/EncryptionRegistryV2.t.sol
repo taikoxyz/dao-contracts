@@ -562,7 +562,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.appointerOf(agent), alice);
     }
 
-    /// @dev If a proposal removes and adds the same signer, or there are two in a block, the signer has not left
+    /// @dev If a proposal removes and adds the same signer, or there are two in a block, the signer has not left. To erase its records, removeUnused() goes in between
     function test_AMemberThatIsAddedInTheSameBlockHasNotLeft() public {
         _switch();
         _setAllRecords();
@@ -572,6 +572,49 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _assertRecords(alice, agent, "alice", 1);
         assertEq(v2.appointerOf(agent), alice);
         assertEq(v2.getRegisteredAccounts().length, 5);
+
+        _removeSigner(alice);
+        v2.removeUnused();
+        _addSigner(alice);
+        _assertRecords(alice, address(0), 0, 0);
+        assertEq(v2.registeredAppointerOf(agent), address(0));
+    }
+
+    /// @dev What the documentation tells the DAO to do: the old contract does not know what happened after the rollback
+    function test_AfterARollbackANewRegistryIsNeeded() public {
+        _switch();
+        _addSigner(address(0x5555));
+        _setRegistry(address(v1));
+        vm.prank(alice);
+        v1.appointAgent(address(0));
+        vm.roll(block.number + 1);
+
+        _setRegistry(address(v2));
+        v2.removeUnused();
+        uint256 id = _create();
+        assertTrue(multisig.canApprove(id, agent));
+        assertFalse(multisig.canApprove(id, alice));
+        vm.prank(address(dao));
+        vm.expectRevert(IEncryptionRegistryV2.AlreadyImported.selector);
+        v2.importAccounts(v1);
+
+        v2 = new EncryptionRegistryV2(signerList);
+        _switch();
+        assertFalse(multisig.canApprove(id, agent));
+        assertTrue(multisig.canApprove(id, alice));
+    }
+
+    /// @dev The SignerList accepts zero, which also stands for no agent
+    function test_NobodyLosesTheKeysIfTheDaoAddsZero() public {
+        _addSigner(address(0));
+        _switch();
+        _assertRecords(bob, address(0), bytes32(uint256(uint160(bob))), 0);
+        vm.prank(bob);
+        v2.setPqPublicKey(bob, _pqKey(2));
+        vm.roll(block.number + 1);
+        v2.removeUnused();
+        _assertRecords(bob, address(0), bytes32(uint256(uint160(bob))), 2);
+        assertEq(v2.appointerOf(agent), alice);
     }
 
     /// @dev Alice had no vote on the first version, and the council one less than it seemed
@@ -1302,6 +1345,17 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         uint256 id = _create(alice, new IDAO.Action[](0));
         assertTrue(multisig.canApprove(id, wallet));
         assertTrue(multisig.canApprove(id, alice));
+
+        // The agent of a member that left is free, and it must be post-quantum too
+        _addSigner(address(0x56));
+        _removeSigner(bob);
+        vm.etch(wallet, "");
+        vm.prank(carol);
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet)
+        );
+        v2.appointAgent(wallet);
+        _addSigner(bob);
 
         // Not after the date
         vm.warp(v2.pqRequiredUntil());

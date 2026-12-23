@@ -181,7 +181,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
 
             (address _agent, bytes32 _publicKey) = _from.accounts(_account);
             // See removeUnused()
-            if (signerList.isListed(_agent)) (_agent, _publicKey) = (address(0), 0);
+            if (_isAgentListed(_agent)) (_agent, _publicKey) = (address(0), 0);
             accountList.push(_account);
             accounts[_account] = RegisteredAccount(_agent, _publicKey);
             emit AgentAppointed(_account, _agent);
@@ -230,12 +230,13 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     /// @notice Erases the agent and the keys of the accounts that are not a signer on the SignerList, and of the signers whose agent has become a signer too
-    /// @dev Called by SignerList.addSigners() on the registry in use, after adding them. Anyone can call it, for example after the DAO removes signers, or if it added them while it used another registry.
+    /// @dev Called by SignerList.addSigners() on the registry in use, after adding them. Anyone can call it, for example after the DAO removes signers.
+    /// It cannot tell who left and came back while the SignerList used another registry. After a rollback, deploy a new contract and import again instead of returning to this one.
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
             address _account = accountList[i];
             // A signer that comes back must not get its old agent back. SignerList.removeSigners() does not call this function, so what a signer has when it is added is from its previous time.
-            // A new signer that registers within the same block may have to do it again
+            // Within one block, a signer that is removed and added has not left, unless this runs in between. And a new one that registers may have to do it again
             if (
                 !signerList.isListed(_account)
                     || !signerList.isListedAtBlock(_account, block.number - 1)
@@ -247,7 +248,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
                 continue;
             }
             // An agent that becomes a signer only votes for itself. Without this, the signer that appointed it could not vote
-            if (signerList.isListed(accounts[_account].appointedAgent)) {
+            if (_isAgentListed(accounts[_account].appointedAgent)) {
                 _setAgent(_account, address(0));
             }
             unchecked {
@@ -340,6 +341,11 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     // Internal helpers
+
+    /// @dev Zero stands for no agent, whatever the SignerList says about it
+    function _isAgentListed(address _agent) internal view returns (bool) {
+        return _agent != address(0) && signerList.isListed(_agent);
+    }
 
     function _voterOf(address _account) internal view returns (address) {
         address _agent = accounts[_account].appointedAgent;

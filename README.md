@@ -127,8 +127,8 @@ Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-fi
 - Accounts with code can be appointed. An EOA that retires its ECDSA key (EIP-7851) has code, and the first version rejects it.
 - `setPqPublicKey()` stores an ML-KEM-768 key next to the X25519 one, for the hybrid encryption of the emergency payloads.
 - `requirePqUntil()` lets the DAO accept only the votes of the post-quantum seats that it names, for 365 days at most. It is off until a proposal turns it on, and it fails if fewer than `minSignerListLength` of the named seats are ready. It is suspended while fewer than that remain listed. `minSignerListLength` must not be below the approvals that the multisigs need.
-- A signer that leaves the list loses its agent and its keys, at the latest when it is added again. Its agent can be appointed by others. On the first version, the agent stays, also if the signer comes back.
-- An agent that becomes a signer only votes for itself, and the signer that had appointed it votes itself. On the first version, the latter cannot vote until it appoints someone else.
+- A signer that leaves the list loses its agent and its keys when anyone calls `removeUnused()`, or when it is added again. Others can appoint its agent at once. To give a signer a new start within one proposal, call `removeUnused()` between `removeSigners()` and `addSigners()`.
+- An agent that becomes a signer only votes for itself, and the signer that had appointed it votes itself. On the first version, the latter cannot vote until it changes its agent.
 
 A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners keeps its vote until the DAO acts. `check()` (below) warns about it.
 
@@ -142,7 +142,7 @@ forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --broadcast --verify
 forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address)" <registry> <condition>
 ```
 
-Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, and open proposals keep their approvals.
+Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, except the ones that the script counts as "Members that have to register again", and open proposals keep their approvals. If the DAO rolls back and wants the second version again later, deploy a new one, because the old one has missed the changes in between.
 
 The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851, EIP-8141 and EIP-8151 before deploying. `test/devnet/probe.sh <rpc>` shows how the clients of a network with the fork present such an account.
 

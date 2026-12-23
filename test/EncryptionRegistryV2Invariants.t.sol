@@ -35,6 +35,8 @@ contract CouncilHandler is Test {
     bytes migratedCode;
 
     mapping(string => uint256) public count;
+    uint256 calls;
+    bool together;
     mapping(address => bytes) initialCode;
     /// @dev The accounts that the DAO named the last time
     mapping(uint256 => mapping(address => bool)) named;
@@ -115,21 +117,53 @@ contract CouncilHandler is Test {
         count["newcomer"]++;
     }
 
-    function addSigner(uint256 _who) external {
-        address who = _pick(_who);
-        (address agent,) = v2.accounts(who);
-        address appointer = v2.registeredAppointerOf(who);
+    /// @dev One, or sometimes two at once
+    function addSigners(uint256 _who, uint256 _other) external {
+        address[] memory list = _other % 4 == 0 ? new address[](2) : new address[](1);
+        list[0] = _pick(_who);
+        if (list.length == 2) {
+            for (uint256 i; i < 4 && signerList.isListed(_pick(_other >> 2)); i++) {
+                _other = _next(_other);
+            }
+            list[1] = _pick(_other >> 2);
+        }
+        bool[2] memory hadAgent;
+        bool[2] memory wasAgent;
+        bool[2] memory away;
+        for (uint256 i; i < list.length; i++) {
+            (address agent,) = v2.accounts(list[i]);
+            hadAgent[i] = agent != address(0);
+            wasAgent[i] = v2.registeredAppointerOf(list[i]) != address(0);
+            // Within one block, a signer that is removed and added has not left
+            away[i] = !signerList.isListedAtBlock(list[i], block.number - 1);
+        }
         uint256 before = count["add"];
-        _call("add", dao, address(signerList), abi.encodeCall(signerList.addSigners, (_one(_who))));
+        _call("add", dao, address(signerList), abi.encodeCall(signerList.addSigners, (list)));
         if (count["add"] == before) return;
         (EncryptionRegistry current,) = signerList.settings();
         missedSigners = address(current) != address(v2);
         if (missedSigners) return;
 
-        if (agent != address(0)) count["return"]++;
-        if (appointer != address(0)) count["promote"]++;
-        assertFalse(v2.hasRecords(who), "The new signer has the records of a previous time");
-        assertEq(v2.registeredAppointerOf(who), address(0), "The new signer is still an agent");
+        if (list.length == 2) count["addTwo"]++;
+        for (uint256 i; i < list.length; i++) {
+            if (wasAgent[i]) count["promote"]++;
+            assertEq(v2.registeredAppointerOf(list[i]), address(0), "It is still an agent");
+            if (!away[i]) {
+                count["sameBlock"]++;
+                continue;
+            }
+            if (hadAgent[i]) count["return"]++;
+            assertFalse(v2.hasRecords(list[i]), "It has the records of a previous time");
+        }
+    }
+
+    /// @dev Removes and adds a signer in the same block
+    function rejoin(uint256 _who, bool _cleans) external {
+        together = true;
+        this.removeSigner(_who);
+        if (_cleans) this.clean(_who);
+        this.addSigners(_who, 1);
+        together = false;
     }
 
     function removeSigner(uint256 _who) external {
@@ -214,7 +248,10 @@ contract CouncilHandler is Test {
         vm.prank(_from);
         (bool ok,) = _to.call(_data);
         if (ok) count[_name]++;
-        vm.roll(block.number + 1);
+        // Sometimes the next one is in the same block
+        if (!together && uint256(keccak256(abi.encode(calls++))) % 3 != 0) {
+            vm.roll(block.number + 1);
+        }
         if (v2.isPqRequired()) {
             count["required"]++;
             if (suspended && v2.pqRequiredUntil() == until) count["resumed"]++;
@@ -273,13 +310,13 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
     function step(uint256 _seed, bool _checks) external {
         uint256 a = _seed >> 16;
         uint256 b = _seed >> 80;
-        uint256 kind = _seed % 17;
+        uint256 kind = _seed % 18;
         if (kind < 3) handler.appoint(a, b);
         else if (kind == 3) handler.unappoint(a);
         else if (kind == 4) handler.setKey(a, b, bytes32(_seed), a % 2 == 0);
         else if (kind == 5) handler.setPqKey(a, b % 3 == 0 ? b : a);
         else if (kind == 6) handler.migrate(a);
-        else if (kind == 7) handler.addSigner(a);
+        else if (kind == 7) handler.addSigners(a, b);
         else if (kind == 8) handler.removeSigner(a);
         else if (kind == 9) handler.requirePq(a, b, a % 3 != 0);
         else if (kind == 10 && a % 4 == 0) handler.endRequirement();
@@ -287,6 +324,7 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
         else if (kind == 12) handler.wait_(a);
         else if (kind == 13 && a % 2 == 0) handler.privileged(a);
         else if (kind == 13) handler.clean(a);
+        else if (kind == 14) handler.rejoin(a, b % 3 == 0);
         else handler.newcomer(a);
         if (_checks) _check();
     }
@@ -298,7 +336,7 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             seed = uint256(keccak256(abi.encode(seed)));
             this.step(seed, i % 10 == 0);
         }
-        string[18] memory all = [
+        string[20] memory all = [
             "appoint",
             "unappoint",
             "key",
@@ -316,7 +354,9 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             "newcomer",
             "appointSuspended",
             "return",
-            "promote"
+            "promote",
+            "addTwo",
+            "sameBlock"
         ];
         for (uint256 i; i < all.length; i++) {
             assertGt(handler.count(all[i]), 0, all[i]);
@@ -324,6 +364,8 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
     }
 
     function _check() internal {
+        // The multisigs look at the members of the previous block
+        vm.roll(block.number + 1);
         (EncryptionRegistry current, uint16 required) = signerList.settings();
         bool inUse = address(current) == address(v2);
         bool isRequired = v2.isPqRequired();
