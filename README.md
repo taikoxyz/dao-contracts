@@ -427,6 +427,8 @@ The CI fails if a layout file is out of date, or if a variable that exists on `m
 
 The CI runs the whole test suite on every push, pull request and merge queue entry.
 
+On pull requests it also runs `forge fmt` and commits the result to the branch, like in taiko-mono. Pull requests from forks need to run it by hand.
+
 See the [test tree](./TEST_TREE.md) file for a visual representation of the implemented tests.
 
 Tests can be described using yaml files. They will be automatically transformed into solidity test files with [bulloak](https://github.com/alexfertel/bulloak).

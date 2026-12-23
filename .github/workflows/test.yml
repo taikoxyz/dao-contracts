@@ -18,6 +18,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  FORGE_RELEASE: v1.5.1
+
 jobs:
   check:
     name: Foundry project
@@ -36,7 +39,7 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
-          version: v1.5.1
+          version: ${{ env.FORGE_RELEASE }}
 
       - name: Run Forge build
         id: build
@@ -70,3 +73,65 @@ jobs:
             base="$(git merge-base origin/main HEAD)"
           fi
           python3 script/check_layout_compat.py "$base"
+
+  # As in taiko-mono: runs forge fmt on the pull request and commits the result to its branch.
+  format:
+    name: Format Solidity
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # SECURITY: the only job that sees TAIKO_KITTY_TOKEN. It runs no code of the pull request
+    # (forge fmt only parses the files), and only the last step gets the token.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The branch itself, not the merge commit
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FORGE_RELEASE }}
+          # SECURITY: jobs of a pull request share a cache scope, so don't restore what others wrote
+          cache: false
+
+      - name: Run Forge fmt
+        id: fmt
+        run: |
+          forge fmt
+          git add -u -- '*.sol'
+          if git diff --cached --quiet; then
+            echo "Already formatted."
+            exit 0
+          fi
+          git --no-pager diff --cached --stat
+          # Authored by whoever pushed, committed by the bot
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "Run forge fmt" \
+            --author="${GITHUB_ACTOR} <${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com>"
+          echo "push=true" >> "$GITHUB_OUTPUT"
+
+      # TAIKO_KITTY_TOKEN rather than GITHUB_TOKEN: a push made with GITHUB_TOKEN doesn't start the CI,
+      # so the formatted commit would go untested.
+      - name: Push the formatted code
+        if: steps.fmt.outputs.push == 'true'
+        env:
+          PUSH_TOKEN: ${{ secrets.TAIKO_KITTY_TOKEN }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          # Pull requests from forks have no access to the token
+          if [ -z "$PUSH_TOKEN" ]; then
+            echo "::error::The code is not formatted, and TAIKO_KITTY_TOKEN is not available to commit the fix. Run 'forge fmt' and commit the result."
+            exit 1
+          fi
+          auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          # Not forced: if the branch moved meanwhile, the push is rejected and the newer run formats it.
+          # The header goes through the environment, so the token never shows up in the process list.
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git push origin "HEAD:refs/heads/${HEAD_REF}"
