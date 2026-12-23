@@ -42,6 +42,7 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         // Appointing ourselves is the same as unappointing
         if (_newAgent == msg.sender) _newAgent = address(0);
 
+        address _appointer = appointerOf[_newAgent];
         if (!addresslist.isListed(msg.sender)) {
             revert MustBeListed();
         } else if (Address.isContract(_newAgent)) {
@@ -51,43 +52,15 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
             revert AlreadyListed();
         } else if (_newAgent == accounts[msg.sender].appointedAgent) {
             return; // done
-        } else if (appointerOf[_newAgent] != address(0)) {
+        } else if (_appointer != address(0) && addresslist.isListed(_appointer)) {
             revert AlreadyAppointed();
         }
 
-        bool exists;
-        for (uint256 i = 0; i < accountList.length;) {
-            if (accountList[i] == msg.sender) {
-                exists = true;
-                break;
-            }
-            unchecked {
-                i++;
-            }
-        }
+        // The account that appointed it is no longer listed, and has no way to release it
+        if (_appointer != address(0)) _forget(_appointer);
 
-        // New account?
-        if (!exists) {
-            accountList.push(msg.sender);
-        }
-        // Existing account
-        else {
-            // Clear the current appointerOf[], if needed
-            if (accounts[msg.sender].appointedAgent != address(0)) {
-                appointerOf[accounts[msg.sender].appointedAgent] = address(0);
-            }
-            // Clear the current public key, if needed
-            if (accounts[msg.sender].publicKey != bytes32(0)) {
-                // The old appointed agent should no longer be able to see new content
-                accounts[msg.sender].publicKey = bytes32(0);
-            }
-        }
-
-        accounts[msg.sender].appointedAgent = _newAgent;
-        if (_newAgent != address(0)) {
-            appointerOf[_newAgent] = msg.sender;
-        }
-        emit AgentAppointed(msg.sender, _newAgent);
+        _register(msg.sender);
+        _setAgent(msg.sender, _newAgent);
     }
 
     /// @inheritdoc IEncryptionRegistry
@@ -133,14 +106,23 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         return _account;
     }
 
-    /// @notice Removes the addresses on accountList which are not a signer on the SignerList
+    /// @notice Removes the addresses on accountList which are not a signer on the SignerList, along with their appointed agent and their public key. Unappoints the agents that have become signers.
+    /// @dev SignerList.addSigners() calls it, which is the only way for an appointed agent to become a signer. Anyone can call it.
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
-            if (!addresslist.isListed(accountList[i])) {
+            address _account = accountList[i];
+            if (!addresslist.isListed(_account)) {
+                _forget(_account);
                 // Swap it with the last element and remove it
                 accountList[i] = accountList[accountList.length - 1];
                 accountList.pop();
                 continue;
+            }
+
+            // A signer only votes for itself: nobody could vote for the account that appointed it
+            address _agent = accounts[_account].appointedAgent;
+            if (_agent != address(0) && addresslist.isListed(_agent)) {
+                _setAgent(_account, address(0));
             }
             unchecked {
                 i++;
@@ -159,21 +141,47 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
     // Internal helpers
 
     function _setPublicKey(address _account, bytes32 _publicKey) internal {
-        bool exists;
+        _register(_account);
+        accounts[_account].publicKey = _publicKey;
+    }
+
+    /// @dev Adds the account to accountList, unless it is there already
+    function _register(address _account) internal {
         for (uint256 i = 0; i < accountList.length;) {
-            if (accountList[i] == _account) {
-                exists = true;
-                break;
-            }
+            if (accountList[i] == _account) return;
             unchecked {
                 i++;
             }
         }
-        if (!exists) {
-            // New account
-            accountList.push(_account);
-        }
+        accountList.push(_account);
+    }
 
-        accounts[_account].publicKey = _publicKey;
+    /// @dev Replaces the appointed agent of an account, or removes it when `_newAgent` is zero
+    function _setAgent(address _account, address _newAgent) internal {
+        address _currentAgent = accounts[_account].appointedAgent;
+        if (_currentAgent != address(0)) {
+            appointerOf[_currentAgent] = address(0);
+        }
+        // The old appointed agent should no longer be able to see new content
+        accounts[_account].publicKey = bytes32(0);
+
+        accounts[_account].appointedAgent = _newAgent;
+        if (_newAgent != address(0)) {
+            appointerOf[_newAgent] = _account;
+        }
+        emit AgentAppointed(_account, _newAgent);
+    }
+
+    /// @dev Leaves no trace of an account that is no longer listed: its agent becomes free and its public key is gone. If it is listed again, it registers again.
+    function _forget(address _account) internal {
+        RegisteredAccount memory _registered = accounts[_account];
+        if (_registered.appointedAgent != address(0)) {
+            appointerOf[_registered.appointedAgent] = address(0);
+            emit AgentAppointed(_account, address(0));
+        }
+        if (_registered.publicKey != bytes32(0)) {
+            emit PublicKeySet(_account, bytes32(0));
+        }
+        delete accounts[_account];
     }
 }

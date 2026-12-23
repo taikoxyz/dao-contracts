@@ -119,6 +119,8 @@ This is a helper contract that allows Security Council members ([Signer List](#s
 
 Given that smart contracts cannot possibly sign or decrypt data, the encryption registry allows to **appoint** an EOA as the agent for encryption purposes.
 
+Nothing is kept of a signer that leaves the [Signer List](#signer-list). The next time that the list of accounts is cleaned, its agent becomes free for the other signers and its public key is deleted. `SignerList.addSigners()` cleans it, and anyone can do it by calling `removeUnused()`. A signer that is added back registers again. An agent that becomes a signer itself stops being an agent, because a signer only votes for itself.
+
 Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-file#encryption-steps) to read more about the encryption architecture.
 
 ### Delegation Wall
