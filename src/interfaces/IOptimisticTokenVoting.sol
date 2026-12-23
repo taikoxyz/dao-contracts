@@ -2,8 +2,10 @@
 
 pragma solidity ^0.8.17;
 
-import {IVotesUpgradeable} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import {
+    IVotesUpgradeable
+} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
 
 /// @title IOptimisticTokenVoting
 /// @author Aragon Association - 2022-2023
@@ -30,7 +32,13 @@ interface IOptimisticTokenVoting {
     /// @param _timestamp The target timestamp.
     /// @param _isL2Available Whether the L2 can be part of the voting power or not.
     /// @return The total bridged voting power.
-    function effectiveVotingPower(uint256 _timestamp, bool _isL2Available) external view returns (uint256);
+    function effectiveVotingPower(
+        uint256 _timestamp,
+        bool _isL2Available
+    )
+        external
+        view
+        returns (uint256);
 
     /// @notice Returns true is the L2 is currently available.
     function isL2Available() external view returns (bool);
@@ -50,7 +58,9 @@ interface IOptimisticTokenVoting {
         IDAO.Action[] calldata _actions,
         uint256 _allowFailureMap,
         uint64 _duration
-    ) external returns (uint256 proposalId);
+    )
+        external
+        returns (uint256 proposalId);
 
     /// @notice Checks if an account can participate on an optimistic proposal. This can be because the proposal
     /// - has not started,

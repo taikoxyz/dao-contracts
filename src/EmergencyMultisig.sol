@@ -2,16 +2,20 @@
 
 pragma solidity ^0.8.17;
 
-import {SafeCastUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/math/SafeCastUpgradeable.sol";
+import {
+    SafeCastUpgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/math/SafeCastUpgradeable.sol";
 
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
-import {PluginUUPSUpgradeable} from "@aragon/osx/core/plugin/PluginUUPSUpgradeable.sol";
-import {ProposalUpgradeable} from "@aragon/osx/core/plugin/proposal/ProposalUpgradeable.sol";
-import {IEmergencyMultisig} from "./interfaces/IEmergencyMultisig.sol";
-import {OptimisticTokenVotingPlugin} from "./OptimisticTokenVotingPlugin.sol";
-import {SignerList} from "./SignerList.sol";
-import {ISignerList} from "./interfaces/ISignerList.sol";
+import { OptimisticTokenVotingPlugin } from "./OptimisticTokenVotingPlugin.sol";
+import { SignerList } from "./SignerList.sol";
+import { IEmergencyMultisig } from "./interfaces/IEmergencyMultisig.sol";
+import { ISignerList } from "./interfaces/ISignerList.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PluginUUPSUpgradeable } from "@aragon/osx/core/plugin/PluginUUPSUpgradeable.sol";
+import { ProposalUpgradeable } from "@aragon/osx/core/plugin/proposal/ProposalUpgradeable.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+
+import "./EmergencyMultisig_Layout.sol"; // DO NOT DELETE
 
 /// @title Multisig - Release 1, Build 1
 /// @author Aragon Association - 2022-2024
@@ -62,7 +66,8 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     }
 
     /// @notice The ID of the permission required to call the `addAddresses` and `removeAddresses` functions.
-    bytes32 public constant UPDATE_MULTISIG_SETTINGS_PERMISSION_ID = keccak256("UPDATE_MULTISIG_SETTINGS_PERMISSION");
+    bytes32 public constant UPDATE_MULTISIG_SETTINGS_PERMISSION_ID =
+        keccak256("UPDATE_MULTISIG_SETTINGS_PERMISSION");
 
     /// @notice A mapping between proposal IDs and proposal information.
     mapping(uint256 => Proposal) internal proposals;
@@ -111,7 +116,9 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     /// @param proposalId The ID of the proposal.
     /// @param creator  The creator of the proposal.
     /// @param encryptedPayloadURI The IPFS URI where the encrypted proposal data is pinned.
-    event EmergencyProposalCreated(uint256 indexed proposalId, address indexed creator, bytes encryptedPayloadURI);
+    event EmergencyProposalCreated(
+        uint256 indexed proposalId, address indexed creator, bytes encryptedPayloadURI
+    );
 
     /// @notice Emitted when a proposal is approved by an approver.
     /// @param proposalId The ID of the proposal.
@@ -128,7 +135,10 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     /// @param signerList The contract defining who is a member and/or who is appointed as a decryption wallet
     /// @param proposalExpirationPeriod The amount of seconds after which a non executed proposal expires.
     event MultisigSettingsUpdated(
-        bool onlyListed, uint16 indexed minApprovals, SignerList signerList, uint32 proposalExpirationPeriod
+        bool onlyListed,
+        uint16 indexed minApprovals,
+        SignerList signerList,
+        uint32 proposalExpirationPeriod
     );
 
     /// @notice Disables the initializers on the implementation contract to prevent it from being left uninitialized.
@@ -140,7 +150,13 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     /// @dev This method is required to support [ERC-1822](https://eips.ethereum.org/EIPS/eip-1822).
     /// @param _dao The IDAO interface of the associated DAO.
     /// @param _multisigSettings The multisig settings.
-    function initialize(IDAO _dao, MultisigSettings calldata _multisigSettings) external initializer {
+    function initialize(
+        IDAO _dao,
+        MultisigSettings calldata _multisigSettings
+    )
+        external
+        initializer
+    {
         __PluginUUPSUpgradeable_init(_dao);
 
         _updateMultisigSettings(_multisigSettings);
@@ -156,7 +172,8 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
         override(PluginUUPSUpgradeable, ProposalUpgradeable)
         returns (bool)
     {
-        return _interfaceId == type(IEmergencyMultisig).interfaceId || super.supportsInterface(_interfaceId);
+        return _interfaceId == type(IEmergencyMultisig).interfaceId
+            || super.supportsInterface(_interfaceId);
     }
 
     /// @notice Updates the plugin settings.
@@ -181,9 +198,13 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
         bytes32 _destinationActionsHash,
         OptimisticTokenVotingPlugin _destinationPlugin,
         bool _approveProposal
-    ) external returns (uint256 proposalId) {
+    )
+        external
+        returns (uint256 proposalId)
+    {
         if (multisigSettings.onlyListed) {
-            bool _listedOrAppointedByListed = multisigSettings.signerList.isListedOrAppointedByListed(msg.sender);
+            bool _listedOrAppointedByListed =
+                multisigSettings.signerList.isListedOrAppointedByListed(msg.sender);
 
             // Only the account or its appointed address may create proposals
             if (!_listedOrAppointedByListed) {
@@ -210,16 +231,15 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
         proposal_.destinationPlugin = _destinationPlugin;
 
         proposal_.parameters.snapshotBlock = snapshotBlock;
-        proposal_.parameters.expirationDate = block.timestamp.toUint64() + multisigSettings.proposalExpirationPeriod;
+        proposal_.parameters.expirationDate =
+            block.timestamp.toUint64() + multisigSettings.proposalExpirationPeriod;
         proposal_.parameters.minApprovals = multisigSettings.minApprovals;
 
         proposal_.publicMetadataUriHash = _publicMetadataUriHash;
         proposal_.destinationActionsHash = _destinationActionsHash;
 
         emit EmergencyProposalCreated({
-            proposalId: proposalId,
-            creator: msg.sender,
-            encryptedPayloadURI: _encryptedPayloadURI
+            proposalId: proposalId, creator: msg.sender, encryptedPayloadURI: _encryptedPayloadURI
         });
 
         if (_approveProposal) {
@@ -243,12 +263,12 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
         }
 
         // Register the approval as being made by the owner
-        address _owner =
-            multisigSettings.signerList.getListedEncryptionOwnerAtBlock(_sender, proposal_.parameters.snapshotBlock);
+        address _owner = multisigSettings.signerList
+            .getListedEncryptionOwnerAtBlock(_sender, proposal_.parameters.snapshotBlock);
         proposal_.approvers[_owner] = true;
 
         // We emit the event as the owner's approval
-        emit Approved({proposalId: _proposalId, approver: _owner});
+        emit Approved({ proposalId: _proposalId, approver: _owner });
 
         // Automatic execution is intentionally omitted in order to prevent
         // private actions from accidentally leaving the local computer before being executed
@@ -300,14 +320,20 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     /// @inheritdoc IEmergencyMultisig
     function hasApproved(uint256 _proposalId, address _account) external view returns (bool) {
         Proposal storage proposal_ = proposals[_proposalId];
-        address _owner =
-            multisigSettings.signerList.getListedEncryptionOwnerAtBlock(_account, proposal_.parameters.snapshotBlock);
+        address _owner = multisigSettings.signerList
+            .getListedEncryptionOwnerAtBlock(_account, proposal_.parameters.snapshotBlock);
 
         return proposals[_proposalId].approvers[_owner];
     }
 
     /// @inheritdoc IEmergencyMultisig
-    function execute(uint256 _proposalId, bytes memory _metadataUri, IDAO.Action[] calldata _actions) external {
+    function execute(
+        uint256 _proposalId,
+        bytes memory _metadataUri,
+        IDAO.Action[] calldata _actions
+    )
+        external
+    {
         if (!_canExecute(_proposalId)) {
             revert ProposalExecutionForbidden(_proposalId);
         }
@@ -328,24 +354,35 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     /// @notice Computes the hash of the given list of actions
     /// @param _actions the list of actions
     /// @return actionsHash The keccak of the payload
-    function hashActions(IDAO.Action[] calldata _actions) public pure returns (bytes32 actionsHash) {
+    function hashActions(IDAO.Action[] calldata _actions)
+        public
+        pure
+        returns (bytes32 actionsHash)
+    {
         actionsHash = keccak256(abi.encode(_actions));
     }
 
     /// @notice Internal function to execute a vote. It assumes the queried proposal exists.
     /// @param _proposalId The ID of the proposal.
-    function _execute(uint256 _proposalId, bytes memory _metadataUri, IDAO.Action[] calldata _actions) internal {
+    function _execute(
+        uint256 _proposalId,
+        bytes memory _metadataUri,
+        IDAO.Action[] calldata _actions
+    )
+        internal
+    {
         Proposal storage proposal_ = proposals[_proposalId];
 
         proposal_.executed = true;
         emit Executed(_proposalId);
 
-        proposal_.destinationPlugin.createProposal(
-            _metadataUri,
-            _actions,
-            0, // allowFailureMap, no single action may fail
-            0 // no duration, immediate executioon
-        );
+        proposal_.destinationPlugin
+            .createProposal(
+                _metadataUri,
+                _actions,
+                0, // allowFailureMap, no single action may fail
+                0 // no duration, immediate executioon
+            );
     }
 
     /// @notice Internal function to check if an account can approve. It assumes the queried proposal exists.
@@ -362,8 +399,8 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
 
         // This internally calls `isListedAtBlock`.
         // If not listed or resolved, it returns address(0)
-        (address _owner, address _agent) =
-            multisigSettings.signerList.resolveEncryptionAccountAtBlock(_approver, proposal_.parameters.snapshotBlock);
+        (address _owner, address _agent) = multisigSettings.signerList
+            .resolveEncryptionAccountAtBlock(_approver, proposal_.parameters.snapshotBlock);
         if (_owner == address(0) || _agent == address(0)) {
             // Not listedAtBlock() nor appointed by a listed owner
             return false;
@@ -405,16 +442,19 @@ contract EmergencyMultisig is IEmergencyMultisig, PluginUUPSUpgradeable, Proposa
     /// @notice Internal function to update the plugin settings.
     /// @param _multisigSettings The new settings.
     function _updateMultisigSettings(MultisigSettings calldata _multisigSettings) internal {
-        if (!IERC165(address(_multisigSettings.signerList)).supportsInterface(type(ISignerList).interfaceId)) {
+        if (!IERC165(address(_multisigSettings.signerList))
+                .supportsInterface(type(ISignerList).interfaceId)) {
             revert InvalidSignerList(_multisigSettings.signerList);
         }
 
         uint16 addresslistLength_ = uint16(_multisigSettings.signerList.addresslistLength());
 
         if (_multisigSettings.minApprovals > addresslistLength_) {
-            revert MinApprovalsOutOfBounds({limit: addresslistLength_, actual: _multisigSettings.minApprovals});
+            revert MinApprovalsOutOfBounds({
+                limit: addresslistLength_, actual: _multisigSettings.minApprovals
+            });
         } else if (_multisigSettings.minApprovals < 1) {
-            revert MinApprovalsOutOfBounds({limit: 1, actual: _multisigSettings.minApprovals});
+            revert MinApprovalsOutOfBounds({ limit: 1, actual: _multisigSettings.minApprovals });
         }
 
         multisigSettings = _multisigSettings;

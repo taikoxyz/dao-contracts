@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {Addresslist} from "@aragon/osx/plugins/utils/Addresslist.sol";
-import {EmergencyMultisig} from "../src/EmergencyMultisig.sol";
-import {OptimisticTokenVotingPlugin} from "../src/OptimisticTokenVotingPlugin.sol";
+import { EmergencyMultisig } from "../src/EmergencyMultisig.sol";
+import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
 import {
     SignerList,
     UPDATE_SIGNER_LIST_PERMISSION_ID,
     UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../src/SignerList.sol";
-import {EncryptionRegistry} from "../src/EncryptionRegistry.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {createProxyAndCall} from "../src/helpers/proxy.sol";
-import {IERC165Upgradeable} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
-import {IProposal} from "@aragon/osx/core/plugin/proposal/IProposal.sol";
-import {IPlugin} from "@aragon/osx/core/plugin/IPlugin.sol";
-import {IEmergencyMultisig} from "../src/interfaces/IEmergencyMultisig.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
+import { IEmergencyMultisig } from "../src/interfaces/IEmergencyMultisig.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { IPlugin } from "@aragon/osx/core/plugin/IPlugin.sol";
+import { IProposal } from "@aragon/osx/core/plugin/proposal/IProposal.sol";
+import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
+import {
+    IERC165Upgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
 
 uint32 constant EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD = 10 days;
 
@@ -38,10 +40,15 @@ contract EmergencyMultisigTest is AragonTest {
     error InvalidActions(uint256 proposalId);
 
     event MultisigSettingsUpdated(
-        bool onlyListed, uint16 indexed minApprovals, SignerList signerList, uint32 proposalExpirationPeriod
+        bool onlyListed,
+        uint16 indexed minApprovals,
+        SignerList signerList,
+        uint32 proposalExpirationPeriod
     );
 
-    event EmergencyProposalCreated(uint256 indexed proposalId, address indexed creator, bytes encryptedPayloadURI);
+    event EmergencyProposalCreated(
+        uint256 indexed proposalId, address indexed creator, bytes encryptedPayloadURI
+    );
 
     // OptimisticTokenVotingPlugin's event
     event ProposalCreated(
@@ -63,10 +70,10 @@ contract EmergencyMultisigTest is AragonTest {
         vm.roll(100);
 
         builder = new DaoBuilder();
-        (dao, optimisticPlugin,, eMultisig,, signerList, encryptionRegistry,) = builder.withMultisigMember(alice)
-            .withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david).withMinApprovals(3).withMinDuration(
-            0
-        ).build();
+        (dao, optimisticPlugin,, eMultisig,, signerList, encryptionRegistry,) = builder.withMultisigMember(
+                alice
+            ).withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david)
+            .withMinApprovals(3).withMinDuration(0).build();
     }
 
     function test_WhenDeployingTheContract() external {
@@ -104,7 +111,8 @@ contract EmergencyMultisigTest is AragonTest {
         // It should initialize the first time
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -123,7 +131,8 @@ contract EmergencyMultisigTest is AragonTest {
         settings.minApprovals = 1;
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
         (, minApprovals,,) = eMultisig.multisigSettings();
@@ -136,7 +145,8 @@ contract EmergencyMultisigTest is AragonTest {
         settings.onlyListed = false;
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
         (onlyListed,,,) = eMultisig.multisigSettings();
@@ -150,7 +160,8 @@ contract EmergencyMultisigTest is AragonTest {
         settings.signerList = signerList;
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
         (,, signerList,) = eMultisig.multisigSettings();
@@ -159,11 +170,16 @@ contract EmergencyMultisigTest is AragonTest {
         // It should set proposalExpirationPeriod
 
         (,,, uint64 expirationPeriod) = eMultisig.multisigSettings();
-        assertEq(expirationPeriod, EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expirationPeriod");
+        assertEq(
+            expirationPeriod,
+            EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD,
+            "Incorrect expirationPeriod"
+        );
         settings.proposalExpirationPeriod = 3 days;
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
         (,,, expirationPeriod) = eMultisig.multisigSettings();
@@ -184,7 +200,8 @@ contract EmergencyMultisigTest is AragonTest {
 
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
     }
@@ -202,10 +219,13 @@ contract EmergencyMultisigTest is AragonTest {
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
 
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5)
+        );
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -217,10 +237,13 @@ contract EmergencyMultisigTest is AragonTest {
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
 
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5)
+        );
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -234,7 +257,8 @@ contract EmergencyMultisigTest is AragonTest {
         });
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -246,12 +270,17 @@ contract EmergencyMultisigTest is AragonTest {
         });
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
     }
 
-    function test_RevertWhen_MinApprovalsIsZeroOnInitialize() external givenANewProxyContract givenCallingInitialize {
+    function test_RevertWhen_MinApprovalsIsZeroOnInitialize()
+        external
+        givenANewProxyContract
+        givenCallingInitialize
+    {
         // It should revert
         EmergencyMultisig.MultisigSettings memory settings = EmergencyMultisig.MultisigSettings({
             onlyListed: true,
@@ -260,10 +289,13 @@ contract EmergencyMultisigTest is AragonTest {
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
 
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0)
+        );
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -275,10 +307,13 @@ contract EmergencyMultisigTest is AragonTest {
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
 
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0)
+        );
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -292,7 +327,8 @@ contract EmergencyMultisigTest is AragonTest {
         });
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -304,12 +340,17 @@ contract EmergencyMultisigTest is AragonTest {
         });
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
     }
 
-    function test_RevertWhen_SignerListIsInvalidOnInitialize() external givenANewProxyContract givenCallingInitialize {
+    function test_RevertWhen_SignerListIsInvalidOnInitialize()
+        external
+        givenANewProxyContract
+        givenCallingInitialize
+    {
         // It should revert
         EmergencyMultisig.MultisigSettings memory settings = EmergencyMultisig.MultisigSettings({
             onlyListed: false,
@@ -317,10 +358,13 @@ contract EmergencyMultisigTest is AragonTest {
             signerList: SignerList(address(dao)),
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.InvalidSignerList.selector, address(dao)));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.InvalidSignerList.selector, address(dao))
+        );
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -334,7 +378,8 @@ contract EmergencyMultisigTest is AragonTest {
         vm.expectRevert();
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
 
@@ -348,7 +393,8 @@ contract EmergencyMultisigTest is AragonTest {
         });
         eMultisig = EmergencyMultisig(
             createProxyAndCall(
-                address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                address(EMERGENCY_MULTISIG_BASE),
+                abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
             )
         );
     }
@@ -445,7 +491,9 @@ contract EmergencyMultisigTest is AragonTest {
         uint16 givenMinApprovals;
         SignerList givenSignerList;
         uint64 givenProposalExpirationPeriod;
-        dao.grant(address(eMultisig), address(alice), eMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
+        dao.grant(
+            address(eMultisig), address(alice), eMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID()
+        );
 
         // 1
         EmergencyMultisig.MultisigSettings memory settings = EmergencyMultisig.MultisigSettings({
@@ -456,7 +504,9 @@ contract EmergencyMultisigTest is AragonTest {
         });
 
         vm.expectEmit();
-        emit MultisigSettingsUpdated(true, 1, signerList, EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD);
+        emit MultisigSettingsUpdated(
+            true, 1, signerList, EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
+        );
         eMultisig.updateMultisigSettings(settings);
 
         (givenOnlyListed, givenMinApprovals, givenSignerList, givenProposalExpirationPeriod) =
@@ -481,7 +531,9 @@ contract EmergencyMultisigTest is AragonTest {
         });
 
         vm.expectEmit();
-        emit MultisigSettingsUpdated(true, 2, newSignerList, EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD - 1);
+        emit MultisigSettingsUpdated(
+            true, 2, newSignerList, EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD - 1
+        );
         eMultisig.updateMultisigSettings(settings);
 
         (givenOnlyListed, givenMinApprovals, givenSignerList, givenProposalExpirationPeriod) =
@@ -587,7 +639,9 @@ contract EmergencyMultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5)
+        );
         eMultisig.updateMultisigSettings(settings);
 
         // It should revert (with onlyListed false)
@@ -597,7 +651,9 @@ contract EmergencyMultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 4, 5)
+        );
         eMultisig.updateMultisigSettings(settings);
 
         // It should not revert otherwise
@@ -611,7 +667,10 @@ contract EmergencyMultisigTest is AragonTest {
         eMultisig.updateMultisigSettings(settings);
     }
 
-    function test_RevertWhen_MinApprovalsIsZeroOnUpdateSettings() external whenCallingUpdateSettings {
+    function test_RevertWhen_MinApprovalsIsZeroOnUpdateSettings()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
         dao.grant(address(eMultisig), alice, eMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
 
@@ -621,7 +680,9 @@ contract EmergencyMultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0)
+        );
         eMultisig.updateMultisigSettings(settings);
 
         // It should revert (with onlyListed false)
@@ -631,7 +692,9 @@ contract EmergencyMultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.MinApprovalsOutOfBounds.selector, 1, 0)
+        );
         eMultisig.updateMultisigSettings(settings);
 
         // It should not revert otherwise
@@ -643,7 +706,10 @@ contract EmergencyMultisigTest is AragonTest {
         eMultisig.updateMultisigSettings(settings);
     }
 
-    function test_RevertWhen_SignerListIsInvalidOnUpdateSettings() external whenCallingUpdateSettings {
+    function test_RevertWhen_SignerListIsInvalidOnUpdateSettings()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
         dao.grant(address(eMultisig), alice, eMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
 
@@ -654,7 +720,9 @@ contract EmergencyMultisigTest is AragonTest {
             signerList: SignerList(address(dao)),
             proposalExpirationPeriod: EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.InvalidSignerList.selector, address(dao)));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.InvalidSignerList.selector, address(dao))
+        );
         eMultisig.updateMultisigSettings(settings);
 
         // ko 2
@@ -774,7 +842,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         // 1
         vm.expectEmit();
-        emit EmergencyProposalCreated({proposalId: 0, creator: alice, encryptedPayloadURI: "ipfs://"});
+        emit EmergencyProposalCreated({
+            proposalId: 0, creator: alice, encryptedPayloadURI: "ipfs://"
+        });
         pid = eMultisig.createProposal(
             "ipfs://",
             bytes32(0x1234000000000000000000000000000000000000000000000000000000000000),
@@ -814,13 +884,17 @@ contract EmergencyMultisigTest is AragonTest {
             bytes32(0x0000123400000000000000000000000000000000000000000000000000000000),
             "Incorrect destinationActionsHash"
         );
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
 
         // 2
         vm.startPrank(bob);
 
         vm.expectEmit();
-        emit EmergencyProposalCreated({proposalId: 1, creator: bob, encryptedPayloadURI: "ipfs://more"});
+        emit EmergencyProposalCreated({
+            proposalId: 1, creator: bob, encryptedPayloadURI: "ipfs://more"
+        });
         pid = eMultisig.createProposal(
             "ipfs://more",
             bytes32(0x2345000000000000000000000000000000000000000000000000000000000000),
@@ -861,7 +935,9 @@ contract EmergencyMultisigTest is AragonTest {
             bytes32(0x0000234500000000000000000000000000000000000000000000000000000000),
             "Incorrect destinationActionsHash"
         );
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
 
         // 3
         vm.startPrank(carol);
@@ -869,7 +945,9 @@ contract EmergencyMultisigTest is AragonTest {
         (, newOptimistic,, eMultisig,,,,) = builder.withMinApprovals(2).build();
 
         vm.expectEmit();
-        emit EmergencyProposalCreated({proposalId: 0, creator: carol, encryptedPayloadURI: "ipfs://more"});
+        emit EmergencyProposalCreated({
+            proposalId: 0, creator: carol, encryptedPayloadURI: "ipfs://more"
+        });
         pid = eMultisig.createProposal(
             "ipfs://more",
             bytes32(0x2345000000000000000000000000000000000000000000000000000000000000),
@@ -894,14 +972,17 @@ contract EmergencyMultisigTest is AragonTest {
 
             eMultisig = EmergencyMultisig(
                 createProxyAndCall(
-                    address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                    address(EMERGENCY_MULTISIG_BASE),
+                    abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
                 )
             );
         }
 
         // It reverts
         // Same block
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, alice)
+        );
         eMultisig.createProposal("", bytes32(0), bytes32(0), optimisticPlugin, false);
 
         // It does not revert otherwise
@@ -942,12 +1023,20 @@ contract EmergencyMultisigTest is AragonTest {
         signerList.updateSettings(SignerList.Settings(encryptionRegistry, 3));
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ProposalCreationForbidden.selector, randomWallet
+            )
+        );
         eMultisig.createProposal("", 0, 0, optimisticPlugin, false);
 
         // 2
         vm.startPrank(taikoBridge);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, taikoBridge));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ProposalCreationForbidden.selector, taikoBridge
+            )
+        );
         eMultisig.createProposal("", 0, 0, optimisticPlugin, false);
 
         // It reverts if listed before but not now
@@ -959,7 +1048,9 @@ contract EmergencyMultisigTest is AragonTest {
         addrs[0] = alice;
         signerList.removeSigners(addrs);
 
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, alice)
+        );
         eMultisig.createProposal("", 0, 0, optimisticPlugin, false);
     }
 
@@ -980,7 +1071,11 @@ contract EmergencyMultisigTest is AragonTest {
         signerList.removeSigners(addrs);
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalCreationForbidden.selector, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ProposalCreationForbidden.selector, randomWallet
+            )
+        );
         eMultisig.createProposal("", 0, 0, optimisticPlugin, false);
 
         // Undo
@@ -1116,23 +1211,31 @@ contract EmergencyMultisigTest is AragonTest {
         // It same input produces the same output
 
         hashedActions = eMultisig.hashActions(actions);
-        assertEq(hashedActions, hex"569e75fc77c1a856f6daaf9e69d8a9566ca34aa47f9133711ce065a571af0cfd");
+        assertEq(
+            hashedActions, hex"569e75fc77c1a856f6daaf9e69d8a9566ca34aa47f9133711ce065a571af0cfd"
+        );
 
         actions = new IDAO.Action[](1);
         actions[0] = IDAO.Action(address(0), 0, bytes(string("")));
         hashedActions = eMultisig.hashActions(actions);
-        assertEq(hashedActions, hex"7cde746dfbb8dfd7721b5995769f873e3ff50416302673a354990b553bb0e208");
+        assertEq(
+            hashedActions, hex"7cde746dfbb8dfd7721b5995769f873e3ff50416302673a354990b553bb0e208"
+        );
 
         actions = new IDAO.Action[](1);
         actions[0] = IDAO.Action(bob, 1 ether, bytes(string("")));
         hashedActions = eMultisig.hashActions(actions);
-        assertEq(hashedActions, hex"e212a57e4595f81151b46333ea31e2d5043b53bd562141e1efa1b2778cb3c208");
+        assertEq(
+            hashedActions, hex"e212a57e4595f81151b46333ea31e2d5043b53bd562141e1efa1b2778cb3c208"
+        );
 
         actions = new IDAO.Action[](2);
         actions[0] = IDAO.Action(bob, 1 ether, bytes(string("")));
         actions[1] = IDAO.Action(carol, 2 ether, bytes(string("data")));
         hashedActions = eMultisig.hashActions(actions);
-        assertEq(hashedActions, hex"4be399aee320511a56f584fae21b92c78f47bff143ec3965b7d911776d39bc7d");
+        assertEq(
+            hashedActions, hex"4be399aee320511a56f584fae21b92c78f47bff143ec3965b7d911776d39bc7d"
+        );
     }
 
     modifier givenTheProposalIsNotCreated() {
@@ -1180,7 +1283,10 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(address(destinationPlugin), address(0), "Incorrect destinationPlugin");
     }
 
-    function testFuzz_GetProposalReturnsEmptyValuesForNonExistingOnes(uint256 randomProposalId) public view {
+    function testFuzz_GetProposalReturnsEmptyValuesForNonExistingOnes(uint256 randomProposalId)
+        public
+        view
+    {
         (
             bool executed,
             uint16 approvals,
@@ -1202,7 +1308,10 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(address(destinationPlugin), address(0), "Incorrect destination plugin");
     }
 
-    function test_WhenCallingCanApproveOrApproveBeingUncreated() external givenTheProposalIsNotCreated {
+    function test_WhenCallingCanApproveOrApproveBeingUncreated()
+        external
+        givenTheProposalIsNotCreated
+    {
         uint256 randomProposalId = 1234;
         bool canApprove;
 
@@ -1213,7 +1322,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         // It approve should revert (when currently listed and self appointed)
         vm.expectRevert(
-            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, alice)
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, alice
+            )
         );
         eMultisig.approve(randomProposalId);
 
@@ -1224,7 +1335,11 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(canApprove, false, "Should be false");
 
         // It approve should revert (when currently listed, appointing someone else now)
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, bob
+            )
+        );
         eMultisig.approve(randomProposalId);
 
         // It canApprove should return false (when appointed by a listed signer)
@@ -1235,7 +1350,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         // It approve should revert (when appointed by a listed signer)
         vm.expectRevert(
-            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, randomWallet)
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, randomWallet
+            )
         );
         eMultisig.approve(randomProposalId);
 
@@ -1247,7 +1364,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         // It approve should revert (when currently unlisted and unappointed)
         vm.expectRevert(
-            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, address(1234))
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, address(1234)
+            )
         );
         eMultisig.approve(randomProposalId);
     }
@@ -1273,7 +1392,10 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(hasApproved, false, "Should be false");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteBeingUncreated() external givenTheProposalIsNotCreated {
+    function test_WhenCallingCanExecuteOrExecuteBeingUncreated()
+        external
+        givenTheProposalIsNotCreated
+    {
         uint256 randomProposalId = 1234;
         // It canExecute should always return false
 
@@ -1315,7 +1437,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
         bytes32 metadataUriHash = keccak256("ipfs://the-metadata");
         bytes32 actionsHash = eMultisig.hashActions(actions);
-        eMultisig.createProposal("ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false);
+        eMultisig.createProposal(
+            "ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false
+        );
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -1343,26 +1467,36 @@ contract EmergencyMultisigTest is AragonTest {
 
         vm.startPrank(alice);
         vm.expectRevert(
-            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, alice)
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, alice
+            )
         );
         eMultisig.approve(randomProposalId);
 
         // 2
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, bob
+            )
+        );
         eMultisig.approve(randomProposalId);
 
         // 3
         vm.startPrank(carol);
         vm.expectRevert(
-            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, carol)
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, carol
+            )
         );
         eMultisig.approve(randomProposalId);
 
         // 4
         vm.startPrank(david);
         vm.expectRevert(
-            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, david)
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, randomProposalId, david
+            )
         );
         eMultisig.approve(randomProposalId);
     }
@@ -1377,7 +1511,11 @@ contract EmergencyMultisigTest is AragonTest {
         // reverts if the proposal doesn't exist
 
         IDAO.Action[] memory actions = new IDAO.Action[](0);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, randomProposalId));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ProposalExecutionForbidden.selector, randomProposalId
+            )
+        );
         eMultisig.execute(randomProposalId, "", actions);
     }
 
@@ -1401,10 +1539,19 @@ contract EmergencyMultisigTest is AragonTest {
             assertEq(approvals, 0);
             assertEq(parameters.minApprovals, 3);
             assertEq(parameters.snapshotBlock, block.number - 1 - 50); // We made +50 to remove wallets
-            assertEq(parameters.expirationDate, block.timestamp + EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD);
+            assertEq(
+                parameters.expirationDate,
+                block.timestamp + EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
+            );
             assertEq(encryptedPayloadURI, "ipfs://encrypted");
-            assertEq(publicMetadataUriHash, hex"538a79dd5d5741d2d66c0b0ec46e102023a64f8e1e3caeacb6aa4b2b14662a0d");
-            assertEq(destinationActionsHash, hex"e212a57e4595f81151b46333ea31e2d5043b53bd562141e1efa1b2778cb3c208");
+            assertEq(
+                publicMetadataUriHash,
+                hex"538a79dd5d5741d2d66c0b0ec46e102023a64f8e1e3caeacb6aa4b2b14662a0d"
+            );
+            assertEq(
+                destinationActionsHash,
+                hex"e212a57e4595f81151b46333ea31e2d5043b53bd562141e1efa1b2778cb3c208"
+            );
             assertEq(address(destinationPlugin), address(optimisticPlugin));
         }
         // new proposal
@@ -1422,7 +1569,9 @@ contract EmergencyMultisigTest is AragonTest {
             actions[0].to = alice;
             actions[0].data = hex"";
             bytes32 actionsHash = eMultisig.hashActions(actions);
-            eMultisig.createProposal("ipfs://12340000", metadataUriHash, actionsHash, newOptimisticPlugin, true);
+            eMultisig.createProposal(
+                "ipfs://12340000", metadataUriHash, actionsHash, newOptimisticPlugin, true
+            );
 
             (
                 bool executed,
@@ -1438,7 +1587,10 @@ contract EmergencyMultisigTest is AragonTest {
             assertEq(approvals, 1);
             assertEq(parameters.minApprovals, 3);
             assertEq(parameters.snapshotBlock, block.number - 1);
-            assertEq(parameters.expirationDate, block.timestamp + EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD);
+            assertEq(
+                parameters.expirationDate,
+                block.timestamp + EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
+            );
             assertEq(encryptedPayloadURI, "ipfs://12340000");
             assertEq(publicMetadataUriHash, metadataUriHash);
             assertEq(destinationActionsHash, actionsHash);
@@ -1464,7 +1616,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         // It approve should revert (when listed on creation, appointing someone else now)
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob)
+        );
         eMultisig.approve(0);
 
         // It canApprove should return true (when currently appointed by a signer listed on creation)
@@ -1515,7 +1669,8 @@ contract EmergencyMultisigTest is AragonTest {
             });
             eMultisig = EmergencyMultisig(
                 createProxyAndCall(
-                    address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                    address(EMERGENCY_MULTISIG_BASE),
+                    abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
                 )
             );
 
@@ -1525,7 +1680,10 @@ contract EmergencyMultisigTest is AragonTest {
         uint256 pid = eMultisig.createProposal("", 0, 0, optimisticPlugin, false);
 
         // ko
-        if (randomWallet != alice && randomWallet != bob && randomWallet != carol && randomWallet != david) {
+        if (
+            randomWallet != alice && randomWallet != bob && randomWallet != carol
+                && randomWallet != david
+        ) {
             assertEq(eMultisig.canApprove(pid, randomWallet), false, "Should be false");
         }
 
@@ -1545,10 +1703,18 @@ contract EmergencyMultisigTest is AragonTest {
         }
 
         vm.startPrank(randomSigner);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, pid, randomSigner));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, pid, randomSigner
+            )
+        );
         eMultisig.approve(pid);
 
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, pid, randomSigner));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, pid, randomSigner
+            )
+        );
         eMultisig.approve(pid);
     }
 
@@ -1566,7 +1732,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         vm.startPrank(randomWallet);
         eMultisig.approve(0);
-        assertEq(eMultisig.hasApproved(0, bob), true, "Should be true after approval by appointed wallet");
+        assertEq(
+            eMultisig.hasApproved(0, bob), true, "Should be true after approval by appointed wallet"
+        );
         assertEq(eMultisig.hasApproved(0, randomWallet), true, "Should be true after approval");
 
         assertEq(eMultisig.hasApproved(0, address(0x5555)), false, "5555 should not have approved");
@@ -1585,7 +1753,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
 
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
 
         // Get required approvals
@@ -1623,7 +1793,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
         bytes32 metadataUriHash = keccak256("ipfs://more-metadata");
         bytes32 actionsHash = eMultisig.hashActions(actions);
-        eMultisig.createProposal("ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false);
+        eMultisig.createProposal(
+            "ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false
+        );
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -1639,7 +1811,10 @@ contract EmergencyMultisigTest is AragonTest {
         _;
     }
 
-    function test_WhenCallingGetProposalBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingGetProposalBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It should return the right values
         uint256 pid = 0;
 
@@ -1662,31 +1837,50 @@ contract EmergencyMultisigTest is AragonTest {
 
         assertEq(parameters.minApprovals, 3);
         assertEq(parameters.snapshotBlock, block.number - 1 - 50); // We made +50 to remove wallets
-        assertEq(parameters.expirationDate, block.timestamp + EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD);
+        assertEq(
+            parameters.expirationDate,
+            block.timestamp + EMERGENCY_MULTISIG_PROPOSAL_EXPIRATION_PERIOD
+        );
         assertEq(encryptedPayloadURI, "ipfs://encrypted");
-        assertEq(publicMetadataUriHash, hex"1f4c56b7231f4b1bd019565da91d099db90671db977444a5f3c231dbd6013b27");
-        assertEq(destinationActionsHash, hex"ed2486fa6e91780dba02ea013f95f9e84ae8250dcf4c7b62ea5b99fbcf682ee4");
+        assertEq(
+            publicMetadataUriHash,
+            hex"1f4c56b7231f4b1bd019565da91d099db90671db977444a5f3c231dbd6013b27"
+        );
+        assertEq(
+            destinationActionsHash,
+            hex"ed2486fa6e91780dba02ea013f95f9e84ae8250dcf4c7b62ea5b99fbcf682ee4"
+        );
         assertEq(address(destinationPlugin), address(optimisticPlugin));
     }
 
-    function test_WhenCallingCanApproveOrApproveBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingCanApproveOrApproveBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It canApprove should return false (when listed on creation, self appointed now)
         assertEq(eMultisig.canApprove(0, alice), false, "Alice should not be able to approve again");
 
         // It approve should revert (when listed on creation, self appointed now)
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice)
+        );
         eMultisig.approve(0);
 
         // It canApprove should return true (when currently appointed by a signer listed on creation)
-        assertEq(eMultisig.canApprove(0, randomWallet), true, "Random wallet should be able to approve");
+        assertEq(
+            eMultisig.canApprove(0, randomWallet), true, "Random wallet should be able to approve"
+        );
 
         // It approve should work (when currently appointed by a signer listed on creation)
         vm.startPrank(randomWallet);
         eMultisig.approve(0);
     }
 
-    function test_WhenCallingHasApprovedBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingHasApprovedBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It hasApproved should return true for approved addresses
         assertEq(eMultisig.hasApproved(0, alice), true, "Should be true for alice");
         assertEq(eMultisig.hasApproved(0, bob), false, "Should be false for bob");
@@ -1696,13 +1890,20 @@ contract EmergencyMultisigTest is AragonTest {
         // After additional approval
         vm.startPrank(randomWallet);
         eMultisig.approve(0);
-        assertEq(eMultisig.hasApproved(0, bob), true, "Should be true for bob after appointed wallet approves");
+        assertEq(
+            eMultisig.hasApproved(0, bob),
+            true,
+            "Should be true for bob after appointed wallet approves"
+        );
         assertEq(eMultisig.hasApproved(0, randomWallet), true, "Should be true after approval");
 
         assertEq(eMultisig.hasApproved(0, address(0x5555)), false, "5555 should not have approved");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingCanExecuteOrExecuteBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It canExecute should return false (when listed on creation, self appointed now)
         assertEq(eMultisig.canExecute(0), false, "Should not be executable with only one approval");
 
@@ -1713,7 +1914,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
 
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
 
         // It canExecute should return false (when currently appointed by a signer listed on creation)
@@ -1721,7 +1924,9 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(eMultisig.canExecute(0), false, "Should not be executable with only one approval");
 
         // It execute should revert (when currently appointed by a signer listed on creation)
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
     }
 
@@ -1749,8 +1954,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
         bytes32 metadataUriHash = keccak256("ipfs://the-original-secret-metadata");
         bytes32 actionsHash = eMultisig.hashActions(actions);
-        uint256 pid =
-            eMultisig.createProposal("ipfs://more-encrypted", metadataUriHash, actionsHash, optimisticPlugin, false);
+        uint256 pid = eMultisig.createProposal(
+            "ipfs://more-encrypted", metadataUriHash, actionsHash, optimisticPlugin, false
+        );
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -1808,7 +2014,9 @@ contract EmergencyMultisigTest is AragonTest {
 
         // Assert the public metadata URI hash
         assertEq(
-            publicMetadataUriHash, keccak256("ipfs://the-original-secret-metadata"), "Incorrect publicMetadataUriHash"
+            publicMetadataUriHash,
+            keccak256("ipfs://the-original-secret-metadata"),
+            "Incorrect publicMetadataUriHash"
         );
 
         // Assert the destination actions hash
@@ -1819,7 +2027,9 @@ contract EmergencyMultisigTest is AragonTest {
         );
 
         // Assert the destination plugin
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
     }
 
     function test_WhenCallingCanApproveOrApproveBeingPassed() external givenTheProposalPassed {
@@ -1827,28 +2037,48 @@ contract EmergencyMultisigTest is AragonTest {
         // vm.startPrank(alice);
         assertEq(eMultisig.canApprove(0, alice), false, "Alice should not be able to approve");
         // It approve should revert (when listed on creation, self appointed now)
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice)
+        );
         eMultisig.approve(0);
 
         // It canApprove should return false (when listed on creation, appointing someone else now)
         vm.startPrank(bob);
         assertEq(eMultisig.canApprove(0, bob), false, "Bob should not be able to approve");
         // It approve should revert (when listed on creation, appointing someone else now)
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob)
+        );
         eMultisig.approve(0);
 
         // It canApprove should return false (when currently appointed by a signer listed on creation)
         vm.startPrank(randomWallet);
-        assertEq(eMultisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve");
+        assertEq(
+            eMultisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve"
+        );
         // It approve should revert (when currently appointed by a signer listed on creation)
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, 0, randomWallet
+            )
+        );
         eMultisig.approve(0);
 
         // It canApprove should return false (when unlisted on creation, unappointed now)
         vm.startPrank(address(0x1234));
-        assertEq(eMultisig.canApprove(0, address(0x1234)), false, "Random wallet should not be able to approve");
+        assertEq(
+            eMultisig.canApprove(0, address(0x1234)),
+            false,
+            "Random wallet should not be able to approve"
+        );
         // It approve should revert (when unlisted on creation, unappointed now)
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, address(0x1234)));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, 0, address(0x1234)
+            )
+        );
         eMultisig.approve(0);
     }
 
@@ -1861,7 +2091,10 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(eMultisig.hasApproved(0, address(0x5555)), false, "5555 should not have approved");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteWithModifiedDataBeingPassed() external givenTheProposalPassed {
+    function test_WhenCallingCanExecuteOrExecuteWithModifiedDataBeingPassed()
+        external
+        givenTheProposalPassed
+    {
         // It execute should revert with modified metadata
         IDAO.Action[] memory actions = new IDAO.Action[](1);
         actions[0].value = 1 ether;
@@ -1954,7 +2187,8 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].to = address(bob);
         bytes32 metadataUriHash = keccak256("ipfs://");
         bytes32 actionsHash = eMultisig.hashActions(actions);
-        uint256 pid = eMultisig.createProposal("", metadataUriHash, actionsHash, optimisticPlugin, false);
+        uint256 pid =
+            eMultisig.createProposal("", metadataUriHash, actionsHash, optimisticPlugin, false);
 
         // Alice
         eMultisig.approve(pid);
@@ -2006,8 +2240,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
         bytes32 metadataUriHash = keccak256("ipfs://the-orig-metadata");
         bytes32 actionsHash = eMultisig.hashActions(actions);
-        uint256 pid =
-            eMultisig.createProposal("ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false);
+        uint256 pid = eMultisig.createProposal(
+            "ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false
+        );
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -2057,38 +2292,66 @@ contract EmergencyMultisigTest is AragonTest {
         );
         assertEq(encryptedPayloadURI, "ipfs://encrypted");
         assertEq(publicMetadataUriHash, keccak256("ipfs://the-orig-metadata"));
-        assertEq(destinationActionsHash, hex"c85c954206700a1f89dfd6599c77677611fdbc8dcb7f15d44158e10b46d13391");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            destinationActionsHash,
+            hex"c85c954206700a1f89dfd6599c77677611fdbc8dcb7f15d44158e10b46d13391"
+        );
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
     }
 
-    function test_WhenCallingCanApproveOrApproveBeingExecuted() external givenTheProposalIsAlreadyExecuted {
+    function test_WhenCallingCanApproveOrApproveBeingExecuted()
+        external
+        givenTheProposalIsAlreadyExecuted
+    {
         // It canApprove should return false (when listed on creation, self appointed now)
         // It canApprove should return false (when listed on creation, appointing someone else now)
         // It canApprove should return false (when currently appointed by a signer listed on creation)
         // It canApprove should return false (when unlisted on creation, unappointed now)
         assertEq(eMultisig.canApprove(0, alice), false, "Alice should not be able to approve");
         assertEq(eMultisig.canApprove(0, bob), false, "Bob should not be able to approve");
-        assertEq(eMultisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve");
-        assertEq(eMultisig.canApprove(0, address(0x890a)), false, "Random wallet should not be able to approve");
+        assertEq(
+            eMultisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve"
+        );
+        assertEq(
+            eMultisig.canApprove(0, address(0x890a)),
+            false,
+            "Random wallet should not be able to approve"
+        );
 
         // It approve should revert (when listed on creation, self appointed now)
         // It approve should revert (when listed on creation, appointing someone else now)
         // It approve should revert (when currently appointed by a signer listed on creation)
         // It approve should revert (when unlisted on creation, unappointed now)
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice)
+        );
         eMultisig.approve(0);
 
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob)
+        );
         eMultisig.approve(0);
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, 0, randomWallet
+            )
+        );
         eMultisig.approve(0);
 
         vm.startPrank(address(0x890a));
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, address(0x890a)));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, 0, address(0x890a)
+            )
+        );
         eMultisig.approve(0);
     }
 
@@ -2102,7 +2365,10 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(eMultisig.hasApproved(0, address(0x5555)), false, "5555 should not have approved");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteBeingExecuted() external givenTheProposalIsAlreadyExecuted {
+    function test_WhenCallingCanExecuteOrExecuteBeingExecuted()
+        external
+        givenTheProposalIsAlreadyExecuted
+    {
         // It canExecute should return false (when listed on creation, self appointed now)
         // It canExecute should return false (when listed on creation, appointing someone else now)
         // It canExecute should return false (when currently appointed by a signer listed on creation)
@@ -2126,19 +2392,27 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
 
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-orig-metadata", actions);
 
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-orig-metadata", actions);
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-orig-metadata", actions);
 
         vm.startPrank(address(0x7890));
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-orig-metadata", actions);
     }
 
@@ -2166,8 +2440,9 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
         bytes32 metadataUriHash = keccak256("ipfs://the-metadata");
         bytes32 actionsHash = eMultisig.hashActions(actions);
-        uint256 pid =
-            eMultisig.createProposal("ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false);
+        uint256 pid = eMultisig.createProposal(
+            "ipfs://encrypted", metadataUriHash, actionsHash, optimisticPlugin, false
+        );
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -2221,7 +2496,11 @@ contract EmergencyMultisigTest is AragonTest {
         assertEq(encryptedPayloadURI, "ipfs://encrypted", "Incorrect encryptedPayloadURI");
 
         // Assert the public metadata URI hash
-        assertEq(publicMetadataUriHash, keccak256("ipfs://the-metadata"), "Incorrect publicMetadataUriHash");
+        assertEq(
+            publicMetadataUriHash,
+            keccak256("ipfs://the-metadata"),
+            "Incorrect publicMetadataUriHash"
+        );
 
         // Assert the destination actions hash
         assertEq(
@@ -2231,7 +2510,9 @@ contract EmergencyMultisigTest is AragonTest {
         );
 
         // Assert the destination plugin
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
     }
 
     function test_WhenCallingCanApproveOrApproveBeingExpired() external givenTheProposalExpired {
@@ -2241,27 +2522,47 @@ contract EmergencyMultisigTest is AragonTest {
         // It canApprove should return false (when unlisted on creation, unappointed now)
         assertEq(eMultisig.canApprove(0, alice), false, "Alice should not be able to approve");
         assertEq(eMultisig.canApprove(0, bob), false, "Bob should not be able to approve");
-        assertEq(eMultisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve");
-        assertEq(eMultisig.canApprove(0, address(0x5555)), false, "Random wallet should not be able to approve");
+        assertEq(
+            eMultisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve"
+        );
+        assertEq(
+            eMultisig.canApprove(0, address(0x5555)),
+            false,
+            "Random wallet should not be able to approve"
+        );
 
         // It approve should revert (when listed on creation, self appointed now)
         // It approve should revert (when listed on creation, appointing someone else now)
         // It approve should revert (when currently appointed by a signer listed on creation)
         // It approve should revert (when unlisted on creation, unappointed now)
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, alice)
+        );
         eMultisig.approve(0);
 
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, bob)
+        );
         eMultisig.approve(0);
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, 0, randomWallet
+            )
+        );
         eMultisig.approve(0);
 
         vm.startPrank(address(0x5555));
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, 0, address(0x5555)));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, 0, address(0x5555)
+            )
+        );
         eMultisig.approve(0);
     }
 
@@ -2299,19 +2600,27 @@ contract EmergencyMultisigTest is AragonTest {
         actions[0].data = hex"";
 
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
 
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
 
         vm.startPrank(address(0x5555));
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, 0)
+        );
         eMultisig.execute(0, "ipfs://the-metadata", actions);
     }
 }

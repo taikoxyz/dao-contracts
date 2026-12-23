@@ -2,22 +2,30 @@
 
 pragma solidity ^0.8.17;
 
-import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
-import {Address} from "@openzeppelin/contracts/utils/Address.sol";
-import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
-import {IERC20Upgradeable} from "@openzeppelin/contracts-upgradeable/token/ERC20/IERC20Upgradeable.sol";
-import {IVotesUpgradeable} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
+import {
+    IVotesUpgradeable
+} from "@openzeppelin/contracts-upgradeable/governance/utils/IVotesUpgradeable.sol";
+import {
+    IERC20Upgradeable
+} from "@openzeppelin/contracts-upgradeable/token/ERC20/IERC20Upgradeable.sol";
+import { Clones } from "@openzeppelin/contracts/proxy/Clones.sol";
+import { Address } from "@openzeppelin/contracts/utils/Address.sol";
+import { ERC165Checker } from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {PermissionLib} from "@aragon/osx/core/permission/PermissionLib.sol";
-import {PluginSetup, IPluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
-import {GovernanceERC20} from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
-import {GovernanceWrappedERC20} from "@aragon/osx/token/ERC20/governance/GovernanceWrappedERC20.sol";
-import {IGovernanceWrappedERC20} from "@aragon/osx/token/ERC20/governance/IGovernanceWrappedERC20.sol";
-import {OptimisticTokenVotingPlugin} from "../OptimisticTokenVotingPlugin.sol";
-import {StandardProposalCondition} from "../conditions/StandardProposalCondition.sol";
-import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import { OptimisticTokenVotingPlugin } from "../OptimisticTokenVotingPlugin.sol";
+import { StandardProposalCondition } from "../conditions/StandardProposalCondition.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PermissionLib } from "@aragon/osx/core/permission/PermissionLib.sol";
+import { IPluginSetup, PluginSetup } from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
+import { GovernanceERC20 } from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
+import {
+    GovernanceWrappedERC20
+} from "@aragon/osx/token/ERC20/governance/GovernanceWrappedERC20.sol";
+import {
+    IGovernanceWrappedERC20
+} from "@aragon/osx/token/ERC20/governance/IGovernanceWrappedERC20.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 /// @title OptimisticTokenVotingPluginSetup
 /// @author Aragon Association - 2022-2023
@@ -77,24 +85,34 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
     /// @notice The contract constructor deploying the plugin implementation contract and receiving the governance token base contracts to clone from.
     /// @param _governanceERC20Base The base `GovernanceERC20` contract to create clones from.
     /// @param _governanceWrappedERC20Base The base `GovernanceWrappedERC20` contract to create clones from.
-    constructor(GovernanceERC20 _governanceERC20Base, GovernanceWrappedERC20 _governanceWrappedERC20Base) {
-        if (address(_governanceERC20Base) == address(0) || address(_governanceWrappedERC20Base) == address(0)) {
+    constructor(
+        GovernanceERC20 _governanceERC20Base,
+        GovernanceWrappedERC20 _governanceWrappedERC20Base
+    ) {
+        if (
+            address(_governanceERC20Base) == address(0)
+                || address(_governanceWrappedERC20Base) == address(0)
+        ) {
             revert EmptyAddress();
         }
-        
+
         optimisticTokenVotingPluginBase = new OptimisticTokenVotingPlugin();
         governanceERC20Base = address(_governanceERC20Base);
         governanceWrappedERC20Base = address(_governanceWrappedERC20Base);
     }
 
     /// @inheritdoc IPluginSetup
-    function prepareInstallation(address _dao, bytes calldata _installParameters)
+    function prepareInstallation(
+        address _dao,
+        bytes calldata _installParameters
+    )
         external
         returns (address plugin, PreparedSetupData memory preparedSetupData)
     {
         // Decode `_installParameters` to extract the params needed for deploying and initializing `OptimisticTokenVoting` plugin,
         // and the required helpers
-        InstallationParameters memory installationParams = decodeInstallationParams(_installParameters);
+        InstallationParameters memory installationParams =
+            decodeInstallationParams(_installParameters);
 
         address token = installationParams.tokenSettings.addr;
 
@@ -115,21 +133,23 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
                 // User already has a token. We need to wrap it in
                 // GovernanceWrappedERC20 in order to make the token
                 // include governance functionality.
-                GovernanceWrappedERC20(token).initialize(
-                    IERC20Upgradeable(installationParams.tokenSettings.addr),
-                    installationParams.tokenSettings.name,
-                    installationParams.tokenSettings.symbol
-                );
+                GovernanceWrappedERC20(token)
+                    .initialize(
+                        IERC20Upgradeable(installationParams.tokenSettings.addr),
+                        installationParams.tokenSettings.name,
+                        installationParams.tokenSettings.symbol
+                    );
             }
         } else {
             // Create a brand new token
             token = governanceERC20Base.clone();
-            GovernanceERC20(token).initialize(
-                IDAO(_dao),
-                installationParams.tokenSettings.name,
-                installationParams.tokenSettings.symbol,
-                installationParams.mintSettings
-            );
+            GovernanceERC20(token)
+                .initialize(
+                    IDAO(_dao),
+                    installationParams.tokenSettings.name,
+                    installationParams.tokenSettings.symbol,
+                    installationParams.mintSettings
+                );
         }
 
         helpers[0] = token;
@@ -150,8 +170,8 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
         );
 
         // Prepare permissions
-        PermissionLib.MultiTargetPermission[] memory permissions =
-            new PermissionLib.MultiTargetPermission[](installationParams.tokenSettings.addr != address(0) ? 5 : 6);
+        PermissionLib.MultiTargetPermission[] memory permissions = new PermissionLib
+            .MultiTargetPermission[](installationParams.tokenSettings.addr != address(0) ? 5 : 6);
 
         // Request the permissions to be granted
 
@@ -219,7 +239,10 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
     }
 
     /// @inheritdoc IPluginSetup
-    function prepareUninstallation(address _dao, SetupPayload calldata _payload)
+    function prepareUninstallation(
+        address _dao,
+        SetupPayload calldata _payload
+    )
         external
         view
         returns (PermissionLib.MultiTargetPermission[] memory permissions)
@@ -227,15 +250,15 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
         // Prepare permissions.
         uint256 helperLength = _payload.currentHelpers.length;
         if (helperLength != 1) {
-            revert WrongHelpersArrayLength({length: helperLength});
+            revert WrongHelpersArrayLength({ length: helperLength });
         }
 
         // token can be either GovernanceERC20, GovernanceWrappedERC20, or IVotesUpgradeable, which
         // does not follow the GovernanceERC20 and GovernanceWrappedERC20 standard.
         address token = _payload.currentHelpers[0];
 
-        bool isGovernanceERC20 =
-            _supportsErc20(token) && _supportsIVotes(token) && !_supportsIGovernanceWrappedERC20(token);
+        bool isGovernanceERC20 = _supportsErc20(token) && _supportsIVotes(token)
+            && !_supportsIGovernanceWrappedERC20(token);
 
         permissions = new PermissionLib.MultiTargetPermission[](isGovernanceERC20 ? 4 : 3);
 
@@ -314,7 +337,9 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
         (success, data) = token.staticcall(abi.encodeCall(IERC20Upgradeable.totalSupply, ()));
         if (!success || data.length != 0x20) return false;
 
-        (success, data) = token.staticcall(abi.encodeCall(IERC20Upgradeable.allowance, (address(this), address(this))));
+        (success, data) = token.staticcall(
+            abi.encodeCall(IERC20Upgradeable.allowance, (address(this), address(this)))
+        );
         if (!success || data.length != 0x20) return false;
 
         return true;
@@ -328,13 +353,16 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
             token.staticcall(abi.encodeCall(IVotesUpgradeable.getVotes, (address(this))));
         if (!success || data.length != 0x20) return false;
 
-        (success, data) = token.staticcall(abi.encodeCall(IVotesUpgradeable.getPastVotes, (address(this), 0)));
+        (success, data) =
+            token.staticcall(abi.encodeCall(IVotesUpgradeable.getPastVotes, (address(this), 0)));
         if (!success || data.length != 0x20) return false;
 
-        (success, data) = token.staticcall(abi.encodeCall(IVotesUpgradeable.getPastTotalSupply, (0)));
+        (success, data) =
+            token.staticcall(abi.encodeCall(IVotesUpgradeable.getPastTotalSupply, (0)));
         if (!success || data.length != 0x20) return false;
 
-        (success, data) = token.staticcall(abi.encodeCall(IVotesUpgradeable.delegates, (address(this))));
+        (success, data) =
+            token.staticcall(abi.encodeCall(IVotesUpgradeable.delegates, (address(this))));
         if (!success || data.length != 0x20) return false;
 
         return true;
@@ -344,7 +372,8 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
     /// @dev It's important to first check whether token is a contract prior to this call.
     /// @param token The token address
     function _supportsIGovernanceWrappedERC20(address token) private view returns (bool) {
-        (bool success, bytes memory data) = token.staticcall(abi.encodeCall(IERC165.supportsInterface, (bytes4(0))));
+        (bool success, bytes memory data) =
+            token.staticcall(abi.encodeCall(IERC165.supportsInterface, (bytes4(0))));
         if (!success || data.length != 0x20) return false;
 
         return IERC165(token).supportsInterface(type(IGovernanceWrappedERC20).interfaceId);

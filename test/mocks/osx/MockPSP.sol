@@ -2,26 +2,26 @@
 
 pragma solidity ^0.8.17;
 
-import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
+import { ERC165Checker } from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 
-import {DAO, IDAO} from "@aragon/osx/core/dao/DAO.sol";
-import {PermissionLib} from "@aragon/osx/core/permission/PermissionLib.sol";
-import {PluginUUPSUpgradeable} from "@aragon/osx/core/plugin/PluginUUPSUpgradeable.sol";
-import {IPlugin} from "@aragon/osx/core/plugin/IPlugin.sol";
+import { DAO, IDAO } from "@aragon/osx/core/dao/DAO.sol";
+import { PermissionLib } from "@aragon/osx/core/permission/PermissionLib.sol";
+import { IPlugin } from "@aragon/osx/core/plugin/IPlugin.sol";
+import { PluginUUPSUpgradeable } from "@aragon/osx/core/plugin/PluginUUPSUpgradeable.sol";
 
 // import {PluginRepoRegistry} from "@aragon/osx/framework/plugin/repo/PluginRepoRegistry.sol";
-import {PluginRepo} from "@aragon/osx/framework/plugin/repo/PluginRepo.sol";
+import { PluginRepo } from "@aragon/osx/framework/plugin/repo/PluginRepo.sol";
 
-import {IPluginSetup} from "@aragon/osx/framework/plugin/setup/IPluginSetup.sol";
-import {PluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
+import { IPluginSetup } from "@aragon/osx/framework/plugin/setup/IPluginSetup.sol";
+import { PluginSetup } from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
 import {
     PluginSetupRef,
-    hashHelpers,
-    hashPermissions,
-    _getPreparedSetupId,
+    PreparationType,
     _getAppliedSetupId,
     _getPluginInstallationId,
-    PreparationType
+    _getPreparedSetupId,
+    hashHelpers,
+    hashPermissions
 } from "@aragon/osx/framework/plugin/setup/PluginSetupProcessorHelpers.sol";
 
 /// @title PluginSetupProcessor
@@ -32,21 +32,25 @@ contract MockPluginSetupProcessor {
     using ERC165Checker for address;
 
     /// @notice The ID of the permission required to call the `applyInstallation` function.
-    bytes32 public constant APPLY_INSTALLATION_PERMISSION_ID = keccak256("APPLY_INSTALLATION_PERMISSION");
+    bytes32 public constant APPLY_INSTALLATION_PERMISSION_ID =
+        keccak256("APPLY_INSTALLATION_PERMISSION");
 
     /// @notice The ID of the permission required to call the `applyUpdate` function.
     bytes32 public constant APPLY_UPDATE_PERMISSION_ID = keccak256("APPLY_UPDATE_PERMISSION");
 
     /// @notice The ID of the permission required to call the `applyUninstallation` function.
-    bytes32 public constant APPLY_UNINSTALLATION_PERMISSION_ID = keccak256("APPLY_UNINSTALLATION_PERMISSION");
+    bytes32 public constant APPLY_UNINSTALLATION_PERMISSION_ID =
+        keccak256("APPLY_UNINSTALLATION_PERMISSION");
 
     /// @notice The hash obtained from the bytes-encoded empty array to be used for UI updates being required to submit an empty permission array.
     /// @dev The hash is computed via `keccak256(abi.encode([]))`.
-    bytes32 private constant EMPTY_ARRAY_HASH = 0x569e75fc77c1a856f6daaf9e69d8a9566ca34aa47f9133711ce065a571af0cfd;
+    bytes32 private constant EMPTY_ARRAY_HASH =
+        0x569e75fc77c1a856f6daaf9e69d8a9566ca34aa47f9133711ce065a571af0cfd;
 
     /// @notice The hash obtained from the bytes-encoded zero value.
     /// @dev The hash is computed via `keccak256(abi.encode(0))`.
-    bytes32 private constant ZERO_BYTES_HASH = 0x290decd9548b62a8d60345a988386fc84ba6bc95484008f6362f93160ef3e563;
+    bytes32 private constant ZERO_BYTES_HASH =
+        0x290decd9548b62a8d60345a988386fc84ba6bc95484008f6362f93160ef3e563;
 
     /// @notice A struct containing information related to plugin setups that have been applied.
     /// @param blockNumber The block number at which the `applyInstallation`, `applyUpdate` or `applyUninstallation` was executed.
@@ -230,7 +234,9 @@ contract MockPluginSetupProcessor {
     /// @param plugin The address of the plugin contract.
     /// @param preparedSetupId The prepared setup ID.
     /// @param appliedSetupId The applied setup ID.
-    event UpdateApplied(address indexed dao, address indexed plugin, bytes32 preparedSetupId, bytes32 appliedSetupId);
+    event UpdateApplied(
+        address indexed dao, address indexed plugin, bytes32 preparedSetupId, bytes32 appliedSetupId
+    );
 
     /// @notice Emitted with a prepared plugin uninstallation to store data relevant for the application step.
     /// @param sender The sender that prepared the plugin uninstallation.
@@ -254,7 +260,9 @@ contract MockPluginSetupProcessor {
     /// @param dao The address of the DAO to which the plugin belongs.
     /// @param plugin The address of the plugin contract.
     /// @param preparedSetupId The prepared setup ID.
-    event UninstallationApplied(address indexed dao, address indexed plugin, bytes32 preparedSetupId);
+    event UninstallationApplied(
+        address indexed dao, address indexed plugin, bytes32 preparedSetupId
+    );
 
     /// @notice A modifier to check if a caller has the permission to apply a prepared setup.
     /// @param _dao The address of the DAO.
@@ -291,7 +299,10 @@ contract MockPluginSetupProcessor {
     /// @param _params The struct containing the parameters for the `prepareInstallation` function.
     /// @return plugin The prepared plugin contract address.
     /// @return preparedSetupData The data struct containing the array of helper contracts and permissions that the setup has prepared.
-    function prepareInstallation(address _dao, PrepareInstallationParams calldata _params)
+    function prepareInstallation(
+        address _dao,
+        PrepareInstallationParams calldata _params
+    )
         external
         returns (address plugin, IPluginSetup.PreparedSetupData memory preparedSetupData)
     {
@@ -352,7 +363,10 @@ contract MockPluginSetupProcessor {
     /// @notice Applies the permissions of a prepared installation to a DAO.
     /// @param _dao The address of the installing DAO.
     /// @param _params The struct containing the parameters for the `applyInstallation` function.
-    function applyInstallation(address _dao, ApplyInstallationParams calldata _params)
+    function applyInstallation(
+        address _dao,
+        ApplyInstallationParams calldata _params
+    )
         external
         canApply(_dao, APPLY_INSTALLATION_PERMISSION_ID)
     {
@@ -399,7 +413,10 @@ contract MockPluginSetupProcessor {
     /// @return initData The initialization data to be passed to upgradeable contracts when the update is applied
     /// @return preparedSetupData The data struct containing the array of helper contracts and permissions that the setup has prepared.
     /// @dev The list of `_params.setupPayload.currentHelpers` has to be specified in the same order as they were returned from previous setups preparation steps (the latest `prepareInstallation` or `prepareUpdate` step that has happend) on which the update is prepared for.
-    function prepareUpdate(address _dao, PrepareUpdateParams calldata _params)
+    function prepareUpdate(
+        address _dao,
+        PrepareUpdateParams calldata _params
+    )
         external
         returns (bytes memory initData, IPluginSetup.PreparedSetupData memory preparedSetupData)
     {
@@ -408,8 +425,7 @@ contract MockPluginSetupProcessor {
                 || _params.currentVersionTag.build >= _params.newVersionTag.build
         ) {
             revert InvalidUpdateVersion({
-                currentVersionTag: _params.currentVersionTag,
-                newVersionTag: _params.newVersionTag
+                currentVersionTag: _params.currentVersionTag, newVersionTag: _params.newVersionTag
             });
         }
 
@@ -419,8 +435,9 @@ contract MockPluginSetupProcessor {
 
         bytes32 currentHelpersHash = hashHelpers(_params.setupPayload.currentHelpers);
 
-        bytes32 appliedSetupId =
-            _getAppliedSetupId(PluginSetupRef(_params.currentVersionTag, _params.pluginSetupRepo), currentHelpersHash);
+        bytes32 appliedSetupId = _getAppliedSetupId(
+            PluginSetupRef(_params.currentVersionTag, _params.pluginSetupRepo), currentHelpersHash
+        );
 
         // The following check implicitly confirms that plugin is currently installed.
         // Otherwise, `currentAppliedSetupId` would not be set.
@@ -431,9 +448,11 @@ contract MockPluginSetupProcessor {
             });
         }
 
-        PluginRepo.Version memory currentVersion = _params.pluginSetupRepo.getVersion(_params.currentVersionTag);
+        PluginRepo.Version memory currentVersion =
+            _params.pluginSetupRepo.getVersion(_params.currentVersionTag);
 
-        PluginRepo.Version memory newVersion = _params.pluginSetupRepo.getVersion(_params.newVersionTag);
+        PluginRepo.Version memory newVersion =
+            _params.pluginSetupRepo.getVersion(_params.newVersionTag);
 
         bytes32 preparedSetupId;
 
@@ -456,16 +475,15 @@ contract MockPluginSetupProcessor {
         } else {
             // Check that plugin is `PluginUUPSUpgradable`.
             if (!_params.setupPayload.plugin.supportsInterface(type(IPlugin).interfaceId)) {
-                revert IPluginNotSupported({plugin: _params.setupPayload.plugin});
+                revert IPluginNotSupported({ plugin: _params.setupPayload.plugin });
             }
             if (IPlugin(_params.setupPayload.plugin).pluginType() != IPlugin.PluginType.UUPS) {
-                revert PluginNonupgradeable({plugin: _params.setupPayload.plugin});
+                revert PluginNonupgradeable({ plugin: _params.setupPayload.plugin });
             }
 
             // Prepare the update.
-            (initData, preparedSetupData) = PluginSetup(newVersion.pluginSetup).prepareUpdate(
-                _dao, _params.currentVersionTag.build, _params.setupPayload
-            );
+            (initData, preparedSetupData) = PluginSetup(newVersion.pluginSetup)
+                .prepareUpdate(_dao, _params.currentVersionTag.build, _params.setupPayload);
 
             preparedSetupId = _getPreparedSetupId(
                 PluginSetupRef(_params.newVersionTag, _params.pluginSetupRepo),
@@ -478,7 +496,7 @@ contract MockPluginSetupProcessor {
 
         // Check if this setup has already been prepared before and is pending.
         if (pluginState.blockNumber < pluginState.preparedSetupIdToBlockNumber[preparedSetupId]) {
-            revert SetupAlreadyPrepared({preparedSetupId: preparedSetupId});
+            revert SetupAlreadyPrepared({ preparedSetupId: preparedSetupId });
         }
 
         pluginState.preparedSetupIdToBlockNumber[preparedSetupId] = block.number;
@@ -492,7 +510,10 @@ contract MockPluginSetupProcessor {
     /// @notice Applies the permissions of a prepared update of an UUPS upgradeable proxy contract to a DAO.
     /// @param _dao The address of the updating DAO.
     /// @param _params The struct containing the parameters for the `applyInstallation` function.
-    function applyUpdate(address _dao, ApplyUpdateParams calldata _params)
+    function applyUpdate(
+        address _dao,
+        ApplyUpdateParams calldata _params
+    )
         external
         canApply(_dao, APPLY_UPDATE_PERMISSION_ID)
     {
@@ -543,7 +564,10 @@ contract MockPluginSetupProcessor {
     /// @param _params The struct containing the parameters for the `prepareUninstallation` function.
     /// @return permissions The list of multi-targeted permission operations to be applied to the uninstalling DAO.
     /// @dev The list of `_params.setupPayload.currentHelpers` has to be specified in the same order as they were returned from previous setups preparation steps (the latest `prepareInstallation` or `prepareUpdate` step that has happend) on which the uninstallation was prepared for.
-    function prepareUninstallation(address _dao, PrepareUninstallationParams calldata _params)
+    function prepareUninstallation(
+        address _dao,
+        PrepareUninstallationParams calldata _params
+    )
         external
         returns (PermissionLib.MultiTargetPermission[] memory permissions)
     {
@@ -600,7 +624,10 @@ contract MockPluginSetupProcessor {
     /// @param _dao The address of the uninstalling DAO.
     /// @param _params The struct containing the parameters for the `applyUninstallation` function.
     /// @dev The list of `_params.setupPayload.currentHelpers` has to be specified in the same order as they were returned from previous setups preparation steps (the latest `prepareInstallation` or `prepareUpdate` step that has happend) on which the uninstallation was prepared for.
-    function applyUninstallation(address _dao, ApplyUninstallationParams calldata _params)
+    function applyUninstallation(
+        address _dao,
+        ApplyUninstallationParams calldata _params
+    )
         external
         canApply(_dao, APPLY_UNINSTALLATION_PERMISSION_ID)
     {
@@ -638,10 +665,16 @@ contract MockPluginSetupProcessor {
     /// @param pluginInstallationId The plugin installation ID obtained from the hash of `abi.encode(daoAddress, pluginAddress)`.
     /// @param preparedSetupId The prepared setup ID to be validated.
     /// @dev If the block number stored in `states[pluginInstallationId].blockNumber` exceeds the one stored in `pluginState.preparedSetupIdToBlockNumber[preparedSetupId]`, the prepared setup with `preparedSetupId` is outdated and not applicable anymore.
-    function validatePreparedSetupId(bytes32 pluginInstallationId, bytes32 preparedSetupId) public view {
+    function validatePreparedSetupId(
+        bytes32 pluginInstallationId,
+        bytes32 preparedSetupId
+    )
+        public
+        view
+    {
         PluginState storage pluginState = states[pluginInstallationId];
         if (pluginState.blockNumber >= pluginState.preparedSetupIdToBlockNumber[preparedSetupId]) {
-            revert SetupNotApplicable({preparedSetupId: preparedSetupId});
+            revert SetupNotApplicable({ preparedSetupId: preparedSetupId });
         }
     }
 
@@ -649,20 +682,32 @@ contract MockPluginSetupProcessor {
     /// @param _proxy The address of the proxy.
     /// @param _implementation The address of the implementation contract.
     /// @param _initData The initialization data to be passed to the upgradeable plugin contract via `upgradeToAndCall`.
-    function _upgradeProxy(address _proxy, address _implementation, bytes memory _initData) private {
+    function _upgradeProxy(
+        address _proxy,
+        address _implementation,
+        bytes memory _initData
+    )
+        private
+    {
         if (_initData.length > 0) {
-            try PluginUUPSUpgradeable(_proxy).upgradeToAndCall(_implementation, _initData) {}
+            try PluginUUPSUpgradeable(_proxy).upgradeToAndCall(_implementation, _initData) { }
             catch Error(string memory reason) {
                 revert(reason);
-            } catch (bytes memory) /*lowLevelData*/ {
-                revert PluginProxyUpgradeFailed({proxy: _proxy, implementation: _implementation, initData: _initData});
+            } catch (bytes memory) {
+                /*lowLevelData*/
+                revert PluginProxyUpgradeFailed({
+                    proxy: _proxy, implementation: _implementation, initData: _initData
+                });
             }
         } else {
-            try PluginUUPSUpgradeable(_proxy).upgradeTo(_implementation) {}
+            try PluginUUPSUpgradeable(_proxy).upgradeTo(_implementation) { }
             catch Error(string memory reason) {
                 revert(reason);
-            } catch (bytes memory) /*lowLevelData*/ {
-                revert PluginProxyUpgradeFailed({proxy: _proxy, implementation: _implementation, initData: _initData});
+            } catch (bytes memory) {
+                /*lowLevelData*/
+                revert PluginProxyUpgradeFailed({
+                    proxy: _proxy, implementation: _implementation, initData: _initData
+                });
             }
         }
     }
@@ -672,9 +717,13 @@ contract MockPluginSetupProcessor {
     /// @param _permissionId The permission ID.
     function _canApply(address _dao, bytes32 _permissionId) private view {
         if (
-            msg.sender != _dao && !DAO(payable(_dao)).hasPermission(address(this), msg.sender, _permissionId, bytes(""))
+            msg.sender != _dao
+                && !DAO(payable(_dao))
+                    .hasPermission(address(this), msg.sender, _permissionId, bytes(""))
         ) {
-            revert SetupApplicationUnauthorized({dao: _dao, caller: msg.sender, permissionId: _permissionId});
+            revert SetupApplicationUnauthorized({
+                dao: _dao, caller: msg.sender, permissionId: _permissionId
+            });
         }
     }
 
@@ -691,7 +740,9 @@ contract MockPluginSetupProcessor {
         PrepareUpdateParams calldata _params,
         IPluginSetup.PreparedSetupData memory _preparedSetupData,
         bytes memory _initData
-    ) private {
+    )
+        private
+    {
         emit UpdatePrepared({
             sender: msg.sender,
             dao: _dao,

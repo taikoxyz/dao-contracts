@@ -2,11 +2,11 @@
 
 pragma solidity ^0.8.17;
 
-import {Addresslist} from "@aragon/osx/plugins/utils/Addresslist.sol";
-import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
-import {ERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
-import {Address} from "@openzeppelin/contracts/utils/Address.sol";
-import {IEncryptionRegistry} from "./interfaces/IEncryptionRegistry.sol";
+import { IEncryptionRegistry } from "./interfaces/IEncryptionRegistry.sol";
+import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
+import { Address } from "@openzeppelin/contracts/utils/Address.sol";
+import { ERC165 } from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 /// @title EncryptionRegistry - Release 1, Build 1
 /// @author Aragon Association - 2024
@@ -97,8 +97,10 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         }
         // If someone else if appointed, the public key cannot be overriden.
         // The appointed value should be set to address(0) or msg.sender first.
-        else if (accounts[msg.sender].appointedAgent != address(0) && accounts[msg.sender].appointedAgent != msg.sender)
-        {
+        else if (
+            accounts[msg.sender].appointedAgent != address(0)
+                && accounts[msg.sender].appointedAgent != msg.sender
+        ) {
             revert MustResetAppointedAgent();
         }
 
@@ -130,10 +132,10 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         }
         return _account;
     }
-    
+
     /// @notice Removes the addresses on accountList which are not a signer on the SignerList
     function removeUnused() external {
-        for (uint256 i = 0; i < accountList.length; ) {
+        for (uint256 i = 0; i < accountList.length;) {
             if (!addresslist.isListed(accountList[i])) {
                 // Swap it with the last element and remove it
                 accountList[i] = accountList[accountList.length - 1];
@@ -150,7 +152,8 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
     /// @param _interfaceId The ID of the interface.
     /// @return Returns `true` if the interface is supported.
     function supportsInterface(bytes4 _interfaceId) public view virtual override returns (bool) {
-        return _interfaceId == type(IEncryptionRegistry).interfaceId || super.supportsInterface(_interfaceId);
+        return _interfaceId == type(IEncryptionRegistry).interfaceId
+            || super.supportsInterface(_interfaceId);
     }
 
     // Internal helpers
