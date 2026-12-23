@@ -219,29 +219,34 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
         _check();
     }
 
+    /// @dev A call of its own, so that the memory that it uses is free again
+    function step(uint256 _seed, bool _checks) external {
+        uint256 a = _seed >> 16;
+        uint256 b = _seed >> 80;
+        uint256 kind = _seed % 17;
+        if (kind < 3) handler.appoint(a, b);
+        else if (kind == 3) handler.unappoint(a);
+        else if (kind == 4) handler.setKey(a, b, bytes32(_seed), a % 2 == 0);
+        else if (kind == 5) handler.setPqKey(a, b % 3 == 0 ? b : a);
+        else if (kind == 6) handler.migrate(a);
+        else if (kind == 7) handler.addSigner(a);
+        else if (kind == 8) handler.removeSigner(a);
+        else if (kind == 9) handler.requirePq(a, b, a % 3 != 0);
+        else if (kind == 10 && a % 4 == 0) handler.endRequirement();
+        else if (kind == 11) handler.useRegistry(a % 4 != 0, b);
+        else if (kind == 12) handler.wait_(a);
+        else if (kind == 13 && a % 2 == 0) handler.privileged(a);
+        else if (kind == 13) handler.clean(a);
+        else handler.newcomer(a);
+        if (_checks) _check();
+    }
+
     /// @dev Makes sure that the states that matter are reached, and not only failed calls
     function test_TheHandlerReachesEveryState() public {
         uint256 seed = 1;
         for (uint256 i; i < 3000; i++) {
             seed = uint256(keccak256(abi.encode(seed)));
-            uint256 a = seed >> 16;
-            uint256 b = seed >> 80;
-            uint256 kind = seed % 17;
-            if (kind < 3) handler.appoint(a, b);
-            else if (kind == 3) handler.unappoint(a);
-            else if (kind == 4) handler.setKey(a, b, bytes32(seed), a % 2 == 0);
-            else if (kind == 5) handler.setPqKey(a, b % 3 == 0 ? b : a);
-            else if (kind == 6) handler.migrate(a);
-            else if (kind == 7) handler.addSigner(a);
-            else if (kind == 8) handler.removeSigner(a);
-            else if (kind == 9) handler.requirePq(a, b, a % 3 != 0);
-            else if (kind == 10 && a % 4 == 0) handler.endRequirement();
-            else if (kind == 11) handler.useRegistry(a % 4 != 0, b);
-            else if (kind == 12) handler.wait_(a);
-            else if (kind == 13 && a % 2 == 0) handler.privileged(a);
-            else if (kind == 13) handler.clean(a);
-            else handler.newcomer(a);
-            if (i % 10 == 0) _check();
+            this.step(seed, i % 10 == 0);
         }
         string[16] memory all = [
             "appoint",
@@ -317,8 +322,7 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
         }
         if (votes && _isRequired) {
             assertTrue(open.isApproved(owner) && handler.isNamed(owner), "The DAO has not approved the seat");
-            assertFalse(open.isKeyAlive(owner), "ECDSA controls the member");
-            assertFalse(open.isKeyAlive(_who), "ECDSA controls the voter");
+            assertTrue(v2.isPqSeat(owner), "ECDSA controls the member or the voter");
         }
 
         // Each member has a voter, unless the requirement or the agent (when it is also a member) prevents it

@@ -1090,8 +1090,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         );
         vm.prank(alice);
         dao.applyMultiTargetPermissions(_preparedSetupData.permissions);
-        vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 1);
+        // The plugin takes the snapshot by time, and this token keeps it by block
+        vm.warp(10 days);
+        vm.roll(block.timestamp + 1);
 
         OptimisticTokenVotingPlugin plugin = OptimisticTokenVotingPlugin(_plugin);
         IDAO.Action[] memory actions = new IDAO.Action[](0);

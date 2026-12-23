@@ -551,6 +551,8 @@ contract EncryptionRegistryTest is AragonTest {
 
     function testFuzz_AppointShouldRevertIfNotListed(address appointedAgent) public {
         if (Address.isContract(appointedAgent)) return;
+        // Avoid fuzz tests overflowing
+        if (uint160(appointedAgent) > type(uint160).max - 10) return;
 
         SignerList signerList;
         address addrValue;
