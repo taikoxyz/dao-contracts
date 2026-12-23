@@ -13,6 +13,8 @@ import {OptimisticTokenVotingPlugin} from "./OptimisticTokenVotingPlugin.sol";
 import {SignerList} from "./SignerList.sol";
 import {ISignerList} from "./interfaces/ISignerList.sol";
 
+import "./EmergencyMultisig_Layout.sol"; // DO NOT DELETE
+
 /// @title Multisig - Release 1, Build 1
 /// @author Aragon Association - 2022-2024
 /// @notice The on-chain multisig governance plugin in which a proposal passes if X out of Y approvals are met.

@@ -16,6 +16,8 @@ import {RATIO_BASE, _applyRatioCeiled, RatioOutOfBounds} from "@aragon/osx/plugi
 import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
 import {ITaikoL1} from "./adapted-dependencies/ITaikoL1.sol";
 
+import "./OptimisticTokenVotingPlugin_Layout.sol"; // DO NOT DELETE
+
 /// @title OptimisticTokenVotingPlugin
 /// @author Aragon Association - 2023-2024
 /// @notice The abstract implementation of optimistic majority plugins.

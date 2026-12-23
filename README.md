@@ -168,6 +168,9 @@ Available targets:
 - make test            Run unit tests, locally
 - make test-coverage   Generate an HTML coverage report under ./report
 
+- make layout          Regenerate the storage layout files (src/*_Layout.sol)
+- make check-layout    Regenerate the layouts and check that they stay compatible with origin/main
+
 - make sync-tests       Scaffold or sync tree files into solidity tests
 - make check-tests      Checks if solidity files are out of sync
 - make markdown-tests   Generates a markdown file with the test definitions rendered as a tree
@@ -406,7 +409,22 @@ By default, only the DAO can upgrade plugins to newer versions. This requires pa
 
 [Learn more about plugin upgrades](https://devs.aragon.org/docs/osx/how-to-guides/plugin-development/upgradeable-plugin/updating-versions)
 
+### Storage layout
+
+Every contract that runs behind a proxy has its storage layout recorded next to it, in a generated `*_Layout.sol` file, like in [taiko-mono](https://github.com/taikoxyz/taiko-mono/tree/main/packages/protocol). The contract imports that file, so the layout is among the sources shown on Etherscan once the contract is verified:
+
+```solidity
+import "./Multisig_Layout.sol"; // DO NOT DELETE
+```
+
+- After changing the state variables of any of these contracts, run `make layout` and commit the result
+- To cover a new contract, add the import, create the empty layout file, list the contract in [gen-layouts.sh](./script/gen-layouts.sh) and run `make layout`
+
+The CI fails if a layout file is out of date, or if a variable that exists on `main` moves, changes type or gets overwritten. Only top level variables are compared: changes inside of a struct need to be reviewed by hand.
+
 ## Testing
+
+The CI runs the whole test suite on every push, pull request and merge queue entry.
 
 See the [test tree](./TEST_TREE.md) file for a visual representation of the implemented tests.
 
@@ -451,6 +469,9 @@ Then use `make` to automatically sync the described branches into solidity test 
 $ make
 Available targets:
 # ...
+- make layout          Regenerate the storage layout files (src/*_Layout.sol)
+- make check-layout    Regenerate the layouts and check that they stay compatible with origin/main
+
 - make sync-tests       Scaffold or sync tree files into solidity tests
 - make check-tests      Checks if solidity files are out of sync
 - make markdown-tests   Generates a markdown file with the test definitions rendered as a tree

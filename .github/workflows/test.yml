@@ -1,46 +1,72 @@
 name: test
 
+# No path filters: the whole suite runs on every change.
 on:
   workflow_dispatch:
+  pull_request:
+  merge_group:
   push:
-    paths:
-      - "lib/**"
-      - "script/**"
-      - "src/**"
-      - "test/**"
-      - "utils/**"
-      - ".github/workflows/*.yml"
-      - ".gitignore"
-      - "remappings.txt"
-      - "foundry.toml"
+    branches-ignore:
+      # Covered by merge_group
+      - "gh-readonly-queue/**"
 
-env:
-  FOUNDRY_PROFILE: ci
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Every commit on main gets its own complete run
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 jobs:
   check:
-    strategy:
-      fail-fast: true
-
     name: Foundry project
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
+          # The layout check compares against the history of main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch submodules
+        run: git submodule update --init --recursive --depth 1
 
       - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
-          version: nightly
+          version: v1.5.1
 
       - name: Run Forge build
+        id: build
         run: |
           forge --version
           forge build --sizes
-        id: build
 
       - name: Run Forge tests
+        run: forge test -vvv
+
+      - name: Check that the storage layout files are up to date
+        id: layout
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          forge test -vvv
-        id: test
+          ./script/gen-layouts.sh
+          if [ -n "$(git status --porcelain -- 'src/*_Layout.sol')" ]; then
+            git --no-pager diff -- 'src/*_Layout.sol'
+            echo "::error::The storage layout files are out of date. Run 'make layout' and commit the result."
+            exit 1
+          fi
+
+      - name: Check storage layout compatibility
+        if: ${{ !cancelled() && steps.layout.outcome != 'skipped' }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 script/test_check_layout_compat.py
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            base="${BEFORE:-HEAD^}"
+          else
+            base="$(git merge-base origin/main HEAD)"
+          fi
+          python3 script/check_layout_compat.py "$base"

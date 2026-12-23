@@ -8,6 +8,8 @@ import {ContextUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/Cont
 import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
 import "./SignerList.sol";
 
+import "./SecurityCouncilDrill_Layout.sol"; // DO NOT DELETE
+
 contract SecurityCouncilDrill is
     ContextUpgradeable,
     UUPSUpgradeable,

@@ -10,6 +10,8 @@ import {DaoAuthorizableUpgradeable} from "@aragon/osx/core/plugin/dao-authorizab
 import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
 import {IEncryptionRegistry} from "./interfaces/IEncryptionRegistry.sol";
 
+import "./SignerList_Layout.sol"; // DO NOT DELETE
+
 // ID of the permission required to call the `addAddresses` and `removeAddresses` functions.
 bytes32 constant UPDATE_SIGNER_LIST_PERMISSION_ID = keccak256("UPDATE_SIGNER_LIST_PERMISSION");
 
