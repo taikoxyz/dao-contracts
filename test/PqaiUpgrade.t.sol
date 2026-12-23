@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {PqCouncilTest} from "./base/PqCouncilTest.sol";
-import {SafeMock} from "./mocks/WalletMocks.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {PermissionManager} from "@aragon/osx/core/permission/PermissionManager.sol";
-import {Multisig} from "../src/Multisig.sol";
-import {EncryptionRegistry} from "../src/EncryptionRegistry.sol";
-import {EncryptionRegistryV2} from "../src/EncryptionRegistryV2.sol";
-import {IEncryptionRegistryV2} from "../src/interfaces/IEncryptionRegistryV2.sol";
-import {SignerList} from "../src/SignerList.sol";
-import {StandardProposalCondition} from "../src/conditions/StandardProposalCondition.sol";
-import {PqaiUpgradeScript} from "../script/PqaiUpgrade.s.sol";
+import { PqaiUpgradeScript } from "../script/PqaiUpgrade.s.sol";
+import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
+import { Multisig } from "../src/Multisig.sol";
+import { SignerList } from "../src/SignerList.sol";
+import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
+import { IEncryptionRegistryV2 } from "../src/interfaces/IEncryptionRegistryV2.sol";
+import { PqCouncilTest } from "./base/PqCouncilTest.sol";
+import { SafeMock } from "./mocks/WalletMocks.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PermissionManager } from "@aragon/osx/core/permission/PermissionManager.sol";
 
 /// @dev The script as it is, on the DAO of the test
 contract LocalUpgradeScript is PqaiUpgradeScript {
@@ -37,7 +37,9 @@ contract PqaiUpgradeTest is PqCouncilTest {
     function setUp() public override {
         super.setUp();
         script = new LocalUpgradeScript(
-            PqaiUpgradeScript.Deployment(dao, multisig, emergencyMultisig, optimisticPlugin, signerList, v1)
+            PqaiUpgradeScript.Deployment(
+                dao, multisig, emergencyMultisig, optimisticPlugin, signerList, v1
+            )
         );
         (v2, condition) = script.deploy();
     }
@@ -139,7 +141,9 @@ contract PqaiUpgradeTest is PqCouncilTest {
     /// @dev If one action fails, none has effect
     function test_Proposal1_IsAtomic() public {
         vm.prank(address(dao));
-        dao.revoke(address(signerList), address(dao), keccak256("UPDATE_SIGNER_LIST_SETTINGS_PERMISSION"));
+        dao.revoke(
+            address(signerList), address(dao), keccak256("UPDATE_SIGNER_LIST_SETTINGS_PERMISSION")
+        );
         IDAO.Action[] memory actions = _proposal1();
         uint256 id = _approveEmergency(actions);
         vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
@@ -180,7 +184,10 @@ contract PqaiUpgradeTest is PqCouncilTest {
     }
 
     function _createCall(uint64 _duration) internal view returns (bytes memory) {
-        return abi.encodeCall(optimisticPlugin.createProposal, ("", new IDAO.Action[](0), 0, _duration));
+        return
+            abi.encodeCall(
+                optimisticPlugin.createProposal, ("", new IDAO.Action[](0), 0, _duration)
+            );
     }
 
     function testFuzz_Proposal1_EnforcesTheMinimumDuration(uint64 _duration) public {
@@ -198,7 +205,10 @@ contract PqaiUpgradeTest is PqCouncilTest {
         (ok,) = address(optimisticPlugin).call(_createCall(_duration));
         assertTrue(ok, "The emergency path has no minimum");
         assertFalse(_canPropose(alice, DURATION));
-        assertFalse(dao.hasPermission(address(optimisticPlugin), address(multisig), PROPOSER, ""), "Only this function");
+        assertFalse(
+            dao.hasPermission(address(optimisticPlugin), address(multisig), PROPOSER, ""),
+            "Only this function"
+        );
     }
 
     /// @dev The settings of the multisig cannot go below the condition any more
@@ -226,7 +236,9 @@ contract PqaiUpgradeTest is PqCouncilTest {
 
     function _setDuration(uint32 _duration) internal {
         vm.prank(address(dao));
-        multisig.updateMultisigSettings(Multisig.MultisigSettings(true, 3, _duration, signerList, 10 days));
+        multisig.updateMultisigSettings(
+            Multisig.MultisigSettings(true, 3, _duration, signerList, 10 days)
+        );
         vm.roll(block.number + 1);
     }
 
@@ -257,8 +269,12 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _migrate(frank);
         council[4] = frank;
         IDAO.Action[] memory actions = new IDAO.Action[](3);
-        actions[0] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (_one(frank))));
-        actions[1] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_one(erin))));
+        actions[0] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.addSigners, (_one(frank)))
+        );
+        actions[1] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_one(erin)))
+        );
         actions[2] = _proposal2(200 days)[0];
         _passStandard(actions);
         voters = [frank, david, carol, safe];
@@ -329,7 +345,10 @@ contract PqaiUpgradeTest is PqCouncilTest {
         IDAO.Action[] memory actions = _proposal2(30 days);
         assertEq(actions.length, 1);
         assertEq(actions[0].to, address(v2));
-        assertEq(actions[0].data, abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council)));
+        assertEq(
+            actions[0].data,
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council))
+        );
         script.printProposal2(v2, uint64(block.timestamp + 30 days), council);
         for (uint256 i; i < council.length; i++) {
             bytes memory code = council[i].code;

@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {Addresslist} from "@aragon/osx/plugins/utils/Addresslist.sol";
-import {Multisig} from "../src/Multisig.sol";
-import {OptimisticTokenVotingPlugin} from "../src/OptimisticTokenVotingPlugin.sol";
+import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { Multisig } from "../src/Multisig.sol";
+import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
 import {
     SignerList,
     UPDATE_SIGNER_LIST_PERMISSION_ID,
     UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../src/SignerList.sol";
-import {EncryptionRegistry} from "../src/EncryptionRegistry.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {createProxyAndCall} from "../src/helpers/proxy.sol";
-import {IERC165Upgradeable} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
-import {IProposal} from "@aragon/osx/core/plugin/proposal/IProposal.sol";
-import {IPlugin} from "@aragon/osx/core/plugin/IPlugin.sol";
-import {IMultisig} from "../src/interfaces/IMultisig.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
+import { IMultisig } from "../src/interfaces/IMultisig.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { IPlugin } from "@aragon/osx/core/plugin/IPlugin.sol";
+import { IProposal } from "@aragon/osx/core/plugin/proposal/IProposal.sol";
+import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
+import {
+    IERC165Upgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
 
 uint32 constant MULTISIG_PROPOSAL_EXPIRATION_PERIOD = 10 days;
 uint32 constant DESTINATION_PROPOSAL_DURATION = 9 days;
@@ -63,10 +65,10 @@ contract MultisigTest is AragonTest {
         vm.startPrank(alice);
 
         builder = new DaoBuilder();
-        (dao, optimisticPlugin, multisig,,, signerList, encryptionRegistry,) = builder.withMultisigMember(alice)
-            .withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david).withMinApprovals(3).withDuration(
-            DESTINATION_PROPOSAL_DURATION
-        ).build();
+        (dao, optimisticPlugin, multisig,,, signerList, encryptionRegistry,) = builder.withMultisigMember(
+                alice
+            ).withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david)
+            .withMinApprovals(3).withDuration(DESTINATION_PROPOSAL_DURATION).build();
     }
 
     function test_WhenDeployingTheContract() external {
@@ -105,8 +107,11 @@ contract MultisigTest is AragonTest {
         });
 
         // It should initialize the first time
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // It should refuse to initialize again
         vm.expectRevert("Initializable: contract is already initialized");
@@ -121,8 +126,11 @@ contract MultisigTest is AragonTest {
         (, uint16 minApprovals,,,) = multisig.multisigSettings();
         assertEq(minApprovals, uint16(3), "Incorrect minApprovals");
         settings.minApprovals = 1;
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
         (, minApprovals,,,) = multisig.multisigSettings();
         assertEq(minApprovals, uint16(1), "Incorrect minApprovals");
 
@@ -131,8 +139,11 @@ contract MultisigTest is AragonTest {
         (bool onlyListed,,,,) = multisig.multisigSettings();
         assertEq(onlyListed, true, "Incorrect onlyListed");
         settings.onlyListed = false;
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
         (onlyListed,,,,) = multisig.multisigSettings();
         assertEq(onlyListed, false, "Incorrect onlyListed");
 
@@ -141,8 +152,11 @@ contract MultisigTest is AragonTest {
         (,, uint64 destinationProposalDuration,,) = multisig.multisigSettings();
         assertEq(destinationProposalDuration, 4 days, "Incorrect destinationProposalDuration");
         settings.destinationProposalDuration = 3 days;
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
         (,, destinationProposalDuration,,) = multisig.multisigSettings();
         assertEq(destinationProposalDuration, 3 days, "Incorrect destinationProposalDuration");
 
@@ -152,18 +166,26 @@ contract MultisigTest is AragonTest {
         assertEq(address(givenSignerList), address(signerList), "Incorrect addresslistSource");
         (,,,,, signerList,,) = builder.build();
         settings.signerList = signerList;
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
         (,,, signerList,) = multisig.multisigSettings();
         assertEq(address(signerList), address(settings.signerList), "Incorrect addresslistSource");
 
         // It should set proposalExpirationPeriod
 
         (,,,, uint64 expirationPeriod) = multisig.multisigSettings();
-        assertEq(expirationPeriod, MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expirationPeriod");
+        assertEq(
+            expirationPeriod, MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expirationPeriod"
+        );
         settings.proposalExpirationPeriod = 3 days;
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
         (,,,, expirationPeriod) = multisig.multisigSettings();
         assertEq(expirationPeriod, 3 days, "Incorrect expirationPeriod");
 
@@ -181,8 +203,11 @@ contract MultisigTest is AragonTest {
         vm.expectEmit();
         emit MultisigSettingsUpdated(false, uint16(2), 4 days, newSignerList, 15 days);
 
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
     }
 
     function test_RevertWhen_MinApprovalsIsGreaterThanSignerListLengthOnInitialize()
@@ -200,8 +225,11 @@ contract MultisigTest is AragonTest {
         });
 
         vm.expectRevert(abi.encodeWithSelector(Multisig.MinApprovalsOutOfBounds.selector, 4, 5));
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // It should revert (with onlyListed false)
         settings = Multisig.MultisigSettings({
@@ -213,8 +241,11 @@ contract MultisigTest is AragonTest {
         });
 
         vm.expectRevert(abi.encodeWithSelector(Multisig.MinApprovalsOutOfBounds.selector, 4, 5));
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // It should not revert otherwise
 
@@ -225,8 +256,11 @@ contract MultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         settings = Multisig.MultisigSettings({
             onlyListed: false,
@@ -235,11 +269,18 @@ contract MultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
     }
 
-    function test_RevertWhen_MinApprovalsIsZeroOnInitialize() external givenANewProxyContract givenCallingInitialize {
+    function test_RevertWhen_MinApprovalsIsZeroOnInitialize()
+        external
+        givenANewProxyContract
+        givenCallingInitialize
+    {
         // It should revert
         Multisig.MultisigSettings memory settings = Multisig.MultisigSettings({
             onlyListed: true,
@@ -250,8 +291,11 @@ contract MultisigTest is AragonTest {
         });
 
         vm.expectRevert(abi.encodeWithSelector(Multisig.MinApprovalsOutOfBounds.selector, 1, 0));
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // It should revert (with onlyListed false)
         settings = Multisig.MultisigSettings({
@@ -263,8 +307,11 @@ contract MultisigTest is AragonTest {
         });
 
         vm.expectRevert(abi.encodeWithSelector(Multisig.MinApprovalsOutOfBounds.selector, 1, 0));
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // It should not revert otherwise
 
@@ -275,8 +322,11 @@ contract MultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         settings = Multisig.MultisigSettings({
             onlyListed: false,
@@ -285,11 +335,18 @@ contract MultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
     }
 
-    function test_RevertWhen_SignerListIsInvalidOnInitialize() external givenANewProxyContract givenCallingInitialize {
+    function test_RevertWhen_SignerListIsInvalidOnInitialize()
+        external
+        givenANewProxyContract
+        givenCallingInitialize
+    {
         // It should revert
         Multisig.MultisigSettings memory settings = Multisig.MultisigSettings({
             onlyListed: false,
@@ -299,8 +356,11 @@ contract MultisigTest is AragonTest {
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
         vm.expectRevert(abi.encodeWithSelector(Multisig.InvalidSignerList.selector, address(dao)));
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // ko 2
         settings = Multisig.MultisigSettings({
@@ -311,8 +371,11 @@ contract MultisigTest is AragonTest {
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
         vm.expectRevert();
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // ok
         (,,,,, SignerList newSignerList,,) = builder.build();
@@ -323,8 +386,11 @@ contract MultisigTest is AragonTest {
             signerList: newSignerList,
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
     }
 
     function test_WhenCallingUpgradeTo() external {
@@ -371,12 +437,16 @@ contract MultisigTest is AragonTest {
                 multisig.UPGRADE_PLUGIN_PERMISSION_ID()
             )
         );
-        multisig.upgradeToAndCall(_newImplementation, abi.encodeCall(Multisig.updateMultisigSettings, (settings)));
+        multisig.upgradeToAndCall(
+            _newImplementation, abi.encodeCall(Multisig.updateMultisigSettings, (settings))
+        );
         assertEq(multisig.implementation(), initialImplementation);
 
         // It should work when called with the permission
         dao.grant(address(multisig), alice, multisig.UPGRADE_PLUGIN_PERMISSION_ID());
-        multisig.upgradeToAndCall(_newImplementation, abi.encodeCall(Multisig.updateMultisigSettings, (settings)));
+        multisig.upgradeToAndCall(
+            _newImplementation, abi.encodeCall(Multisig.updateMultisigSettings, (settings))
+        );
     }
 
     function test_WhenCallingSupportsInterface() external view {
@@ -418,7 +488,9 @@ contract MultisigTest is AragonTest {
         uint64 givenDestinationProposalDuration;
         SignerList givenSignerList;
         uint64 givenProposalExpirationPeriod;
-        dao.grant(address(multisig), address(alice), multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
+        dao.grant(
+            address(multisig), address(alice), multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID()
+        );
 
         // 1
         Multisig.MultisigSettings memory settings = Multisig.MultisigSettings({
@@ -430,7 +502,9 @@ contract MultisigTest is AragonTest {
         });
 
         vm.expectEmit();
-        emit MultisigSettingsUpdated(true, 1, 1 days, signerList, MULTISIG_PROPOSAL_EXPIRATION_PERIOD);
+        emit MultisigSettingsUpdated(
+            true, 1, 1 days, signerList, MULTISIG_PROPOSAL_EXPIRATION_PERIOD
+        );
         multisig.updateMultisigSettings(settings);
 
         (
@@ -461,7 +535,9 @@ contract MultisigTest is AragonTest {
         });
 
         vm.expectEmit();
-        emit MultisigSettingsUpdated(true, 2, 2 days, newSignerList, MULTISIG_PROPOSAL_EXPIRATION_PERIOD - 1);
+        emit MultisigSettingsUpdated(
+            true, 2, 2 days, newSignerList, MULTISIG_PROPOSAL_EXPIRATION_PERIOD - 1
+        );
         multisig.updateMultisigSettings(settings);
 
         (
@@ -617,7 +693,10 @@ contract MultisigTest is AragonTest {
         multisig.updateMultisigSettings(settings);
     }
 
-    function test_RevertWhen_MinApprovalsIsZeroOnUpdateSettings() external whenCallingUpdateSettings {
+    function test_RevertWhen_MinApprovalsIsZeroOnUpdateSettings()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
         dao.grant(address(multisig), alice, multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
 
@@ -651,7 +730,10 @@ contract MultisigTest is AragonTest {
         multisig.updateMultisigSettings(settings);
     }
 
-    function test_RevertWhen_SignerListIsInvalidOnUpdateSettings() external whenCallingUpdateSettings {
+    function test_RevertWhen_SignerListIsInvalidOnUpdateSettings()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
         dao.grant(address(multisig), alice, multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
 
@@ -692,8 +774,13 @@ contract MultisigTest is AragonTest {
     function testFuzz_PermissionedUpdateSettings(address randomAccount) public {
         dao.grant(address(multisig), alice, multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
 
-        (bool onlyListed, uint16 minApprovals, uint64 destMinDuration, SignerList givenSignerList, uint64 expiration) =
-            multisig.multisigSettings();
+        (
+            bool onlyListed,
+            uint16 minApprovals,
+            uint64 destMinDuration,
+            SignerList givenSignerList,
+            uint64 expiration
+        ) = multisig.multisigSettings();
         assertEq(minApprovals, 3, "Should be 3");
         assertEq(onlyListed, true, "Should be true");
         assertEq(destMinDuration, 9 days, "Incorrect destMinDuration");
@@ -711,7 +798,8 @@ contract MultisigTest is AragonTest {
         });
         multisig.updateMultisigSettings(newSettings);
 
-        (onlyListed, minApprovals, destMinDuration, givenSignerList, expiration) = multisig.multisigSettings();
+        (onlyListed, minApprovals, destMinDuration, givenSignerList, expiration) =
+            multisig.multisigSettings();
         assertEq(minApprovals, 2, "Should be 2");
         assertEq(onlyListed, false, "Should be false");
         assertEq(destMinDuration, 5 days, "Incorrect destMinDuration B");
@@ -727,7 +815,8 @@ contract MultisigTest is AragonTest {
             proposalExpirationPeriod: 1 days
         });
         multisig.updateMultisigSettings(newSettings);
-        (onlyListed, minApprovals, destMinDuration, givenSignerList, expiration) = multisig.multisigSettings();
+        (onlyListed, minApprovals, destMinDuration, givenSignerList, expiration) =
+            multisig.multisigSettings();
         assertEq(minApprovals, 1, "Should be 1");
         assertEq(onlyListed, true, "Should be true");
         assertEq(destMinDuration, 6 days, "Incorrect destMinDuration B");
@@ -760,7 +849,8 @@ contract MultisigTest is AragonTest {
             );
             multisig.updateMultisigSettings(newSettings);
 
-            (onlyListed, minApprovals, destMinDuration, givenSignerList, expiration) = multisig.multisigSettings();
+            (onlyListed, minApprovals, destMinDuration, givenSignerList, expiration) =
+                multisig.multisigSettings();
             assertEq(minApprovals, 1, "Should still be 1");
             assertEq(onlyListed, true, "Should still be true");
             assertEq(destMinDuration, 6 days, "Should still be 6 days");
@@ -805,17 +895,22 @@ contract MultisigTest is AragonTest {
         assertEq(pid, 0, "Should be 0");
         assertEq(multisig.proposalCount(), 1, "Should have 1 proposal");
 
-        (executed, approvals, parameters, metadataURI, outputActions, destinationPlugin) = multisig.getProposal(pid);
+        (executed, approvals, parameters, metadataURI, outputActions, destinationPlugin) =
+            multisig.getProposal(pid);
         assertEq(executed, false, "Should be false");
         assertEq(approvals, 0, "Should be 0");
         assertEq(parameters.minApprovals, 3, "Incorrect minApprovals");
         assertEq(parameters.snapshotBlock, block.number - 1, "Incorrect snapshotBlock");
         assertEq(
-            parameters.expirationDate, block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expirationDate"
+            parameters.expirationDate,
+            block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD,
+            "Incorrect expirationDate"
         );
         assertEq(metadataURI, "ipfs://", "Incorrect metadataURI");
         assertEq(outputActions.length, 0, "Incorrect actions length");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
 
         // 2
         vm.startPrank(bob);
@@ -843,20 +938,27 @@ contract MultisigTest is AragonTest {
         assertEq(pid, 1, "Should be 1");
         assertEq(multisig.proposalCount(), 2, "Should have 2 proposals");
 
-        (executed, approvals, parameters, metadataURI, outputActions, destinationPlugin) = multisig.getProposal(pid);
+        (executed, approvals, parameters, metadataURI, outputActions, destinationPlugin) =
+            multisig.getProposal(pid);
         assertEq(executed, false, "Should be false");
         assertEq(approvals, 1, "Should be 1");
         assertEq(parameters.minApprovals, 3, "Incorrect minApprovals");
         assertEq(parameters.snapshotBlock, block.number - 1, "Incorrect snapshotBlock");
         assertEq(
-            parameters.expirationDate, block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expirationDate"
+            parameters.expirationDate,
+            block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD,
+            "Incorrect expirationDate"
         );
         assertEq(metadataURI, "ipfs://more", "Incorrect metadataURI");
         assertEq(outputActions.length, 1, "Incorrect actions length");
         assertEq(outputActions[0].to, carol, "Incorrect to");
         assertEq(outputActions[0].value, 1 ether, "Incorrect value");
-        assertEq(outputActions[0].data, abi.encodeCall(SignerList.addSigners, (addrs)), "Incorrect data");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin");
+        assertEq(
+            outputActions[0].data, abi.encodeCall(SignerList.addSigners, (addrs)), "Incorrect data"
+        );
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destinationPlugin"
+        );
 
         // 3
         vm.startPrank(carol);
@@ -893,8 +995,11 @@ contract MultisigTest is AragonTest {
             signerList: signerList,
             proposalExpirationPeriod: MULTISIG_PROPOSAL_EXPIRATION_PERIOD
         });
-        multisig =
-            Multisig(createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))));
+        multisig = Multisig(
+            createProxyAndCall(
+                address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+            )
+        );
 
         // 1
         IDAO.Action[] memory actions = new IDAO.Action[](0);
@@ -912,7 +1017,8 @@ contract MultisigTest is AragonTest {
         // It allows anyone to create
 
         builder = new DaoBuilder();
-        (, optimisticPlugin, multisig,,,,,) = builder.withMultisigMember(alice).withoutOnlyListed().build();
+        (, optimisticPlugin, multisig,,,,,) =
+            builder.withMultisigMember(alice).withoutOnlyListed().build();
 
         vm.startPrank(randomWallet);
 
@@ -938,12 +1044,16 @@ contract MultisigTest is AragonTest {
         signerList.updateSettings(SignerList.Settings(encryptionRegistry, 3));
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, randomWallet)
+        );
         multisig.createProposal("", actions, optimisticPlugin, false);
 
         // 2
         vm.startPrank(taikoBridge);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, taikoBridge));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, taikoBridge)
+        );
         multisig.createProposal("", actions, optimisticPlugin, false);
 
         // It reverts if listed before but not now
@@ -978,7 +1088,9 @@ contract MultisigTest is AragonTest {
         signerList.removeSigners(addrs);
 
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, randomWallet)
+        );
         multisig.createProposal("", actions, optimisticPlugin, false);
 
         // Undo
@@ -1127,7 +1239,8 @@ contract MultisigTest is AragonTest {
         IDAO.Action[] memory actions = new IDAO.Action[](0);
         OptimisticTokenVotingPlugin destinationPlugin;
 
-        (executed, approvals, parameters, metadataURI, actions, destinationPlugin) = multisig.getProposal(1234);
+        (executed, approvals, parameters, metadataURI, actions, destinationPlugin) =
+            multisig.getProposal(1234);
 
         assertEq(executed, false, "Should be false");
         assertEq(approvals, 0, "Should be 0");
@@ -1139,7 +1252,10 @@ contract MultisigTest is AragonTest {
         assertEq(address(destinationPlugin), address(0), "Incorrect destinationPlugin");
     }
 
-    function test_WhenCallingCanApproveOrApproveBeingUncreated() external givenTheProposalIsNotCreated {
+    function test_WhenCallingCanApproveOrApproveBeingUncreated()
+        external
+        givenTheProposalIsNotCreated
+    {
         uint256 randomProposalId = 1234;
         bool canApprove;
 
@@ -1149,7 +1265,9 @@ contract MultisigTest is AragonTest {
         assertEq(canApprove, false, "Should be false");
 
         // It approve should revert (when listed and self appointed)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, alice)
+        );
         multisig.approve(randomProposalId, true);
 
         // It canApprove should return false (when listed, appointing someone else now)
@@ -1159,7 +1277,9 @@ contract MultisigTest is AragonTest {
         assertEq(canApprove, false, "Should be false");
 
         // It approve should revert (when listed, appointing someone else now)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, bob)
+        );
         multisig.approve(randomProposalId, true);
 
         // It canApprove should return false (when appointed by a listed signer)
@@ -1169,7 +1289,11 @@ contract MultisigTest is AragonTest {
         assertEq(canApprove, false, "Should be false");
 
         // It approve should revert (when appointed by a listed signer)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                Multisig.ApprovalCastForbidden.selector, randomProposalId, randomWallet
+            )
+        );
         multisig.approve(randomProposalId, false);
 
         // It canApprove should return false (when unlisted and unappointed)
@@ -1180,7 +1304,9 @@ contract MultisigTest is AragonTest {
 
         // It approve should revert (when unlisted and unappointed)
         vm.expectRevert(
-            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, address(1234))
+            abi.encodeWithSelector(
+                Multisig.ApprovalCastForbidden.selector, randomProposalId, address(1234)
+            )
         );
         multisig.approve(randomProposalId, false);
     }
@@ -1206,7 +1332,10 @@ contract MultisigTest is AragonTest {
         assertEq(hasApproved, false, "Should be false");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteBeingUncreated() external givenTheProposalIsNotCreated {
+    function test_WhenCallingCanExecuteOrExecuteBeingUncreated()
+        external
+        givenTheProposalIsNotCreated
+    {
         bool canExecute;
         uint256 randomProposalId = 1234;
 
@@ -1216,7 +1345,9 @@ contract MultisigTest is AragonTest {
         assertEq(canExecute, false, "Should be false");
 
         // It execute should revert (when listed and self appointed)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId)
+        );
         multisig.execute(randomProposalId);
 
         // It canExecute should return false (when listed, appointing someone else now)
@@ -1226,7 +1357,9 @@ contract MultisigTest is AragonTest {
         assertEq(canExecute, false, "Should be false");
 
         // It execute should revert (when listed, appointing someone else now)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId)
+        );
         multisig.execute(randomProposalId);
 
         // It canExecute should return false (when appointed by a listed signer)
@@ -1236,7 +1369,9 @@ contract MultisigTest is AragonTest {
         assertEq(canExecute, false, "Should be false");
 
         // It execute should revert (when appointed by a listed signer)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId)
+        );
         multisig.execute(randomProposalId);
 
         // It canExecute should return false (when unlisted and unappointed)
@@ -1246,7 +1381,9 @@ contract MultisigTest is AragonTest {
         assertEq(canExecute, false, "Should be false");
 
         // It execute should revert (when unlisted and unappointed)
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId)
+        );
         multisig.execute(randomProposalId);
     }
 
@@ -1300,22 +1437,30 @@ contract MultisigTest is AragonTest {
         // Reverts if the proposal doesn't exist
 
         vm.startPrank(alice);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, alice));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, alice)
+        );
         multisig.approve(randomProposalId, false);
 
         // 2
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, bob));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, bob)
+        );
         multisig.approve(randomProposalId, false);
 
         // 3
         vm.startPrank(carol);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, carol));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, carol)
+        );
         multisig.approve(randomProposalId, true);
 
         // 4
         vm.startPrank(david);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, david));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, randomProposalId, david)
+        );
         multisig.approve(randomProposalId, true);
     }
 
@@ -1328,7 +1473,9 @@ contract MultisigTest is AragonTest {
     function testFuzz_ExecuteRevertsIfNotCreated(uint256 randomProposalId) public {
         // reverts if the proposal doesn't exist
 
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ProposalExecutionForbidden.selector, randomProposalId)
+        );
         multisig.execute(randomProposalId);
     }
 
@@ -1359,7 +1506,9 @@ contract MultisigTest is AragonTest {
 
         // Check metadata and plugin
         assertEq(metadataURI, "ipfs://pub-metadata", "Incorrect metadata URI");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin"
+        );
 
         // Verify actions
         IDAO.Action[] memory actions = new IDAO.Action[](2);
@@ -1399,19 +1548,31 @@ contract MultisigTest is AragonTest {
         // It canApprove should return true (when currently appointed by a signer listed on creation)
         // It approve should work (when currently appointed by a signer listed on creation)
         // It approve should emit an event (when currently appointed by a signer listed on creation)
-        assertEq(multisig.canApprove(0, randomWallet), true, "RandomWallet should be able to approve");
+        assertEq(
+            multisig.canApprove(0, randomWallet), true, "RandomWallet should be able to approve"
+        );
         vm.startPrank(randomWallet);
         vm.expectEmit();
         emit Approved(0, bob);
         multisig.approve(0, false);
         assertEq(multisig.hasApproved(0, bob), true, "RandomWallet's approval should be recorded");
-        assertEq(multisig.hasApproved(0, randomWallet), true, "RandomWallet's approval should be recorded");
+        assertEq(
+            multisig.hasApproved(0, randomWallet),
+            true,
+            "RandomWallet's approval should be recorded"
+        );
 
         // It canApprove should return false (when unlisted on creation, unappointed now)
         // It approve should revert (when unlisted on creation, unappointed now)
-        assertEq(multisig.canApprove(0, address(0x5555)), false, "Random wallet should not be able to approve");
+        assertEq(
+            multisig.canApprove(0, address(0x5555)),
+            false,
+            "Random wallet should not be able to approve"
+        );
         vm.startPrank(address(0x5555));
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x5555)));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x5555))
+        );
         multisig.approve(0, false);
 
         // Check approval count
@@ -1421,7 +1582,9 @@ contract MultisigTest is AragonTest {
         // Try to approve again
         vm.startPrank(randomWallet);
         // Should not be able to approve again
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet)
+        );
         multisig.approve(0, false);
 
         // Carol
@@ -1446,7 +1609,10 @@ contract MultisigTest is AragonTest {
         assertEq(approvals, 4, "Should have 4 approvals total");
     }
 
-    function test_WhenCallingApproveWithTryExecutionAndAlmostPassedBeingOpen() external givenTheProposalIsOpen {
+    function test_WhenCallingApproveWithTryExecutionAndAlmostPassedBeingOpen()
+        external
+        givenTheProposalIsOpen
+    {
         // It approve should also execute the proposal
         // It approve should emit an Executed event
         // It approve recreates the proposal on the destination plugin
@@ -1472,8 +1638,14 @@ contract MultisigTest is AragonTest {
 
         vm.startPrank(randomWallet);
         multisig.approve(0, true);
-        assertEq(multisig.hasApproved(0, bob), true, "RandomWallet's approval should be recorded for Bob");
-        assertEq(multisig.hasApproved(0, randomWallet), true, "RandomWallet's approval should be recorded");
+        assertEq(
+            multisig.hasApproved(0, bob), true, "RandomWallet's approval should be recorded for Bob"
+        );
+        assertEq(
+            multisig.hasApproved(0, randomWallet),
+            true,
+            "RandomWallet's approval should be recorded"
+        );
 
         (executed, approvals,,,,) = multisig.getProposal(0);
         assertEq(executed, false, "Should not have executed");
@@ -1481,7 +1653,9 @@ contract MultisigTest is AragonTest {
 
         vm.startPrank(randomWallet);
         // Should not be able to approve again even with tryExecution
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet)
+        );
         multisig.approve(0, true);
 
         // Carol
@@ -1501,7 +1675,8 @@ contract MultisigTest is AragonTest {
         assertEq(multisig.canApprove(0, david), true, "David should be able to approve");
 
         // It execute recreates the proposal on the destination plugin
-        uint256 targetPid = (block.timestamp << 128) | ((block.timestamp + DESTINATION_PROPOSAL_DURATION) << 64);
+        uint256 targetPid =
+            (block.timestamp << 128) | ((block.timestamp + DESTINATION_PROPOSAL_DURATION) << 64);
         IDAO.Action[] memory actions = new IDAO.Action[](2);
         actions[0].value = 0.25 ether;
         actions[0].to = address(alice);
@@ -1542,7 +1717,9 @@ contract MultisigTest is AragonTest {
             signers[0] = alice;
 
             multisig = Multisig(
-                createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings)))
+                createProxyAndCall(
+                    address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+                )
             );
             vm.roll(block.number + 1);
         }
@@ -1551,7 +1728,10 @@ contract MultisigTest is AragonTest {
         uint256 pid = multisig.createProposal("", actions, optimisticPlugin, false);
 
         // ko
-        if (randomWallet != alice && randomWallet != bob && randomWallet != carol && randomWallet != david) {
+        if (
+            randomWallet != alice && randomWallet != bob && randomWallet != carol
+                && randomWallet != david
+        ) {
             assertEq(multisig.canApprove(pid, randomWallet), false, "Should be false");
         }
 
@@ -1573,10 +1753,14 @@ contract MultisigTest is AragonTest {
         }
 
         vm.startPrank(randomSigner);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, pid, randomSigner));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, pid, randomSigner)
+        );
         multisig.approve(pid, false);
 
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, pid, randomSigner));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, pid, randomSigner)
+        );
         multisig.approve(pid, true);
     }
 
@@ -1663,7 +1847,8 @@ contract MultisigTest is AragonTest {
         actions[0].value = 0.3 ether;
         actions[0].to = address(carol);
         actions[0].data = hex"";
-        uint256 pid = multisig.createProposal("ipfs://more-metadata", actions, optimisticPlugin, false);
+        uint256 pid =
+            multisig.createProposal("ipfs://more-metadata", actions, optimisticPlugin, false);
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -1679,7 +1864,10 @@ contract MultisigTest is AragonTest {
         _;
     }
 
-    function test_WhenCallingGetProposalBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingGetProposalBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It should return the right values
 
         (
@@ -1696,10 +1884,14 @@ contract MultisigTest is AragonTest {
         assertEq(parameters.minApprovals, 3, "Should require 3 approvals");
         assertEq(parameters.snapshotBlock, block.number - 1 - 50, "Incorrect snapshot block"); // -51 due to vm.roll(block.number + 50)
         assertEq(
-            parameters.expirationDate, block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expiration"
+            parameters.expirationDate,
+            block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD,
+            "Incorrect expiration"
         );
         assertEq(metadataURI, "ipfs://more-metadata", "Incorrect metadata URI");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin"
+        );
 
         // Verify actions
         IDAO.Action[] memory actions = new IDAO.Action[](1);
@@ -1715,7 +1907,10 @@ contract MultisigTest is AragonTest {
         }
     }
 
-    function test_WhenCallingCanApproveOrApproveBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingCanApproveOrApproveBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // Approve without executing
         vm.startPrank(randomWallet);
         multisig.approve(0, false);
@@ -1744,26 +1939,43 @@ contract MultisigTest is AragonTest {
 
         // When currently appointed by a signer listed on creation
         // RandomWallet should not be able to approve again
-        assertEq(multisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve again");
+        assertEq(
+            multisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve again"
+        );
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet)
+        );
         multisig.approve(0, false);
 
         // When unlisted on creation, unappointed now
-        assertEq(multisig.canApprove(0, address(0x1234)), false, "Unlisted address should not be able to approve");
+        assertEq(
+            multisig.canApprove(0, address(0x1234)),
+            false,
+            "Unlisted address should not be able to approve"
+        );
         vm.startPrank(address(0x1234));
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x1234)));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x1234))
+        );
         multisig.approve(0, false);
     }
 
-    function test_WhenCallingHasApprovedBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingHasApprovedBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It hasApproved should return false until approved
 
         assertEq(multisig.hasApproved(0, alice), true, "Alice should have approved");
         assertEq(multisig.hasApproved(0, bob), false, "Bob should not have approved");
         assertEq(multisig.hasApproved(0, carol), false, "Carol should not have approved");
         assertEq(multisig.hasApproved(0, david), false, "David should not have approved");
-        assertEq(multisig.hasApproved(0, randomWallet), false, "Random wallet should not have approved");
+        assertEq(
+            multisig.hasApproved(0, randomWallet), false, "Random wallet should not have approved"
+        );
 
         vm.startPrank(randomWallet); // Appointed
         multisig.approve(0, false);
@@ -1778,7 +1990,10 @@ contract MultisigTest is AragonTest {
         assertEq(multisig.hasApproved(0, david), true, "Bob should have approved");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteBeingApproved() external givenTheProposalWasApprovedByTheAddress {
+    function test_WhenCallingCanExecuteOrExecuteBeingApproved()
+        external
+        givenTheProposalWasApprovedByTheAddress
+    {
         // It execute should revert (when listed on creation, self appointed now)
         // It execute should revert (when currently appointed by a signer listed on creation)
 
@@ -1843,7 +2058,9 @@ contract MultisigTest is AragonTest {
         actions[0].value = 0.65 ether;
         actions[0].to = address(david);
         actions[0].data = hex"";
-        uint256 pid = multisig.createProposal("ipfs://proposal-metadata-here", actions, optimisticPlugin, false);
+        uint256 pid = multisig.createProposal(
+            "ipfs://proposal-metadata-here", actions, optimisticPlugin, false
+        );
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -1882,10 +2099,14 @@ contract MultisigTest is AragonTest {
         assertEq(parameters.minApprovals, 3, "Should require 3 approvals");
         assertEq(parameters.snapshotBlock, block.number - 1 - 50, "Incorrect snapshot block"); // -51 due to vm.roll(block.number + 50)
         assertEq(
-            parameters.expirationDate, block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expiration"
+            parameters.expirationDate,
+            block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD,
+            "Incorrect expiration"
         );
         assertEq(metadataURI, "ipfs://proposal-metadata-here", "Incorrect metadata URI");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin"
+        );
 
         // Verify actions
         IDAO.Action[] memory actions = new IDAO.Action[](1);
@@ -1924,15 +2145,27 @@ contract MultisigTest is AragonTest {
         multisig.approve(0, false);
 
         // When currently appointed by a signer listed on creation
-        assertEq(multisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve");
+        assertEq(
+            multisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve"
+        );
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet)
+        );
         multisig.approve(0, false);
 
         // When unlisted on creation, unappointed now
-        assertEq(multisig.canApprove(0, address(0x1234)), false, "Unlisted address should not be able to approve");
+        assertEq(
+            multisig.canApprove(0, address(0x1234)),
+            false,
+            "Unlisted address should not be able to approve"
+        );
         vm.startPrank(address(0x1234));
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x1234)));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x1234))
+        );
         multisig.approve(0, false);
     }
 
@@ -1941,7 +2174,9 @@ contract MultisigTest is AragonTest {
 
         assertEq(multisig.hasApproved(0, alice), true, "Alice should show as approved");
         assertEq(multisig.hasApproved(0, bob), true, "Bob should show as approved");
-        assertEq(multisig.hasApproved(0, randomWallet), true, "Random wallet should show as approved");
+        assertEq(
+            multisig.hasApproved(0, randomWallet), true, "Random wallet should show as approved"
+        );
         assertEq(multisig.hasApproved(0, carol), true, "Carol should show as approved");
         assertEq(multisig.hasApproved(0, david), false, "David should not show as approved");
     }
@@ -1973,7 +2208,8 @@ contract MultisigTest is AragonTest {
         actions[0].data = hex"";
 
         // It execute recreates the proposal on the destination plugin
-        uint256 targetPid = (block.timestamp << 128) | ((block.timestamp + DESTINATION_PROPOSAL_DURATION) << 64);
+        uint256 targetPid =
+            (block.timestamp << 128) | ((block.timestamp + DESTINATION_PROPOSAL_DURATION) << 64);
         vm.expectEmit();
         emit ProposalCreated(
             targetPid,
@@ -1994,8 +2230,7 @@ contract MultisigTest is AragonTest {
         // Verify proposal recreation in destination plugin
         (
             bool open,
-            bool destExecuted,
-            ,
+            bool destExecuted,,
             uint256 vetoTally,
             bytes memory metadataUri,
             IDAO.Action[] memory destActions,
@@ -2012,7 +2247,8 @@ contract MultisigTest is AragonTest {
 
     function test_GivenTaikoL1IsIncompatible() external givenTheProposalPassed {
         // Recreate with L1 incompatible
-        (dao, optimisticPlugin, multisig,,, signerList, encryptionRegistry,) = builder.withIncompatibleTaikoL1().build();
+        (dao, optimisticPlugin, multisig,,, signerList, encryptionRegistry,) =
+            builder.withIncompatibleTaikoL1().build();
 
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_PERMISSION_ID);
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
@@ -2032,7 +2268,9 @@ contract MultisigTest is AragonTest {
         actions[0].value = 0.65 ether;
         actions[0].to = address(david);
         actions[0].data = hex"";
-        uint256 pid = multisig.createProposal("ipfs://proposal-metadata-here", actions, optimisticPlugin, false);
+        uint256 pid = multisig.createProposal(
+            "ipfs://proposal-metadata-here", actions, optimisticPlugin, false
+        );
 
         vm.startPrank(alice);
         multisig.approve(pid, false);
@@ -2049,7 +2287,8 @@ contract MultisigTest is AragonTest {
 
         vm.expectEmit();
         emit ProposalCreated(
-            ((uint256(block.timestamp) << 128) | (uint256(block.timestamp + DESTINATION_PROPOSAL_DURATION) << 64)),
+            ((uint256(block.timestamp) << 128)
+                    | (uint256(block.timestamp + DESTINATION_PROPOSAL_DURATION) << 64)),
             address(multisig),
             uint64(block.timestamp),
             uint64(block.timestamp + DESTINATION_PROPOSAL_DURATION),
@@ -2086,7 +2325,8 @@ contract MultisigTest is AragonTest {
         actions[0].value = 0;
         actions[0].to = address(bob);
         actions[0].data = hex"";
-        uint256 pid = multisig.createProposal("ipfs://the-metadata-here", actions, optimisticPlugin, false);
+        uint256 pid =
+            multisig.createProposal("ipfs://the-metadata-here", actions, optimisticPlugin, false);
 
         // Remove (later)
         vm.roll(block.number + 50);
@@ -2128,10 +2368,14 @@ contract MultisigTest is AragonTest {
         assertEq(parameters.minApprovals, 3, "Should require 3 approvals");
         assertEq(parameters.snapshotBlock, block.number - 1 - 50, "Incorrect snapshot block"); // -51 due to vm.roll(block.number + 50)
         assertEq(
-            parameters.expirationDate, block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD, "Incorrect expiration"
+            parameters.expirationDate,
+            block.timestamp + MULTISIG_PROPOSAL_EXPIRATION_PERIOD,
+            "Incorrect expiration"
         );
         assertEq(metadataURI, "ipfs://the-metadata-here", "Incorrect metadata URI");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin"
+        );
 
         // Verify actions
         IDAO.Action[] memory actions = new IDAO.Action[](1);
@@ -2147,7 +2391,10 @@ contract MultisigTest is AragonTest {
         }
     }
 
-    function test_WhenCallingCanApproveOrApproveBeingExecuted() external givenTheProposalIsAlreadyExecuted {
+    function test_WhenCallingCanApproveOrApproveBeingExecuted()
+        external
+        givenTheProposalIsAlreadyExecuted
+    {
         // It canApprove should return false (when listed on creation, self appointed now)
         // It canApprove should return false (when listed on creation, appointing someone else now)
         // It canApprove should return false (when currently appointed by a signer listed on creation)
@@ -2169,15 +2416,27 @@ contract MultisigTest is AragonTest {
         multisig.approve(0, false);
 
         // When currently appointed by a signer listed on creation
-        assertEq(multisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve");
+        assertEq(
+            multisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve"
+        );
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet)
+        );
         multisig.approve(0, false);
 
         // When unlisted on creation, unappointed now
-        assertEq(multisig.canApprove(0, address(0x1234)), false, "Unlisted address should not be able to approve");
+        assertEq(
+            multisig.canApprove(0, address(0x1234)),
+            false,
+            "Unlisted address should not be able to approve"
+        );
         vm.startPrank(address(0x1234));
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x1234)));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, address(0x1234))
+        );
         multisig.approve(0, false);
     }
 
@@ -2186,12 +2445,17 @@ contract MultisigTest is AragonTest {
 
         assertEq(multisig.hasApproved(0, alice), true, "Alice should show as approved");
         assertEq(multisig.hasApproved(0, bob), true, "Bob should show as approved");
-        assertEq(multisig.hasApproved(0, randomWallet), true, "Random wallet should show as approved");
+        assertEq(
+            multisig.hasApproved(0, randomWallet), true, "Random wallet should show as approved"
+        );
         assertEq(multisig.hasApproved(0, carol), true, "Carol should show as approved");
         assertEq(multisig.hasApproved(0, david), false, "David should not show as approved");
     }
 
-    function test_WhenCallingCanExecuteOrExecuteBeingExecuted() external givenTheProposalIsAlreadyExecuted {
+    function test_WhenCallingCanExecuteOrExecuteBeingExecuted()
+        external
+        givenTheProposalIsAlreadyExecuted
+    {
         // It canExecute should return false (when listed on creation, self appointed now)
         // It canExecute should return false (when listed on creation, appointing someone else now)
         // It canExecute should return false (when currently appointed by a signer listed on creation)
@@ -2287,7 +2551,9 @@ contract MultisigTest is AragonTest {
         assertEq(parameters.snapshotBlock, block.number - 1 - 50, "Incorrect snapshot block");
         assertEq(parameters.expirationDate, block.timestamp, "Should be expired");
         assertEq(metadataURI, "ipfs://", "Incorrect metadata URI");
-        assertEq(address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin");
+        assertEq(
+            address(destinationPlugin), address(optimisticPlugin), "Incorrect destination plugin"
+        );
 
         // Verify actions
         assertEq(proposalActions.length, 1, "Should have 1 action");
@@ -2307,22 +2573,32 @@ contract MultisigTest is AragonTest {
         // It approve should revert (when unlisted on creation, unappointed now)
 
         // When listed on creation, self appointed now
-        assertEq(multisig.canApprove(0, alice), false, "Alice should not be able to approve expired proposal");
+        assertEq(
+            multisig.canApprove(0, alice),
+            false,
+            "Alice should not be able to approve expired proposal"
+        );
         vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, alice));
         multisig.approve(0, false);
 
         // When listed on creation, appointing someone else now
-        assertEq(multisig.canApprove(0, bob), false, "Bob should not be able to approve expired proposal");
+        assertEq(
+            multisig.canApprove(0, bob), false, "Bob should not be able to approve expired proposal"
+        );
         vm.startPrank(bob);
         vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, bob));
         multisig.approve(0, false);
 
         // When currently appointed by a signer listed on creation
         assertEq(
-            multisig.canApprove(0, randomWallet), false, "Random wallet should not be able to approve expired proposal"
+            multisig.canApprove(0, randomWallet),
+            false,
+            "Random wallet should not be able to approve expired proposal"
         );
         vm.startPrank(randomWallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, randomWallet)
+        );
         multisig.approve(0, false);
 
         // When unlisted on creation, unappointed now
@@ -2333,7 +2609,9 @@ contract MultisigTest is AragonTest {
             "Unlisted address should not be able to approve expired proposal"
         );
         vm.startPrank(unlistedAddress);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, unlistedAddress));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, 0, unlistedAddress)
+        );
         multisig.approve(0, false);
     }
 
@@ -2342,7 +2620,9 @@ contract MultisigTest is AragonTest {
 
         assertEq(multisig.hasApproved(0, alice), true, "Alice should show as approved");
         assertEq(multisig.hasApproved(0, bob), true, "Bob should show as approved");
-        assertEq(multisig.hasApproved(0, randomWallet), true, "Random wallet should show as approved");
+        assertEq(
+            multisig.hasApproved(0, randomWallet), true, "Random wallet should show as approved"
+        );
         assertEq(multisig.hasApproved(0, carol), false, "Carol should not show as approved");
         assertEq(multisig.hasApproved(0, david), false, "David should not show as approved");
     }

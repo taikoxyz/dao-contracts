@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {Addresslist} from "@aragon/osx/plugins/utils/Addresslist.sol";
-import {EncryptionRegistry} from "../src/EncryptionRegistry.sol";
+import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { Multisig } from "../src/Multisig.sol";
 import {
-    SignerList,
     ISignerList,
+    SignerList,
     UPDATE_SIGNER_LIST_PERMISSION_ID,
     UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../src/SignerList.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {Multisig} from "../src/Multisig.sol";
-import {Address} from "@openzeppelin/contracts/utils/Address.sol";
-import {IERC165Upgradeable} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
-import {createProxyAndCall} from "../src/helpers/proxy.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
+import {
+    IERC165Upgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/introspection/IERC165Upgradeable.sol";
+import { Address } from "@openzeppelin/contracts/utils/Address.sol";
 
 contract SignerListTest is AragonTest {
     SignerList signerList;
@@ -33,7 +35,9 @@ contract SignerListTest is AragonTest {
     error DaoUnauthorized(address dao, address where, address who, bytes32 permissionId);
     error InvalidAddresslistUpdate(address member);
 
-    event SignerListSettingsUpdated(EncryptionRegistry encryptionRegistry, uint16 minSignerListLength);
+    event SignerListSettingsUpdated(
+        EncryptionRegistry encryptionRegistry, uint16 minSignerListLength
+    );
     event SignersAdded(address[] signers);
     event SignersRemoved(address[] signers);
 
@@ -41,8 +45,8 @@ contract SignerListTest is AragonTest {
         vm.startPrank(alice);
 
         builder = new DaoBuilder();
-        (dao,, multisig,,, signerList, encryptionRegistry,) = builder.withMultisigMember(alice).withMultisigMember(bob)
-            .withMultisigMember(carol).withMultisigMember(david).build();
+        (dao,, multisig,,, signerList, encryptionRegistry,) = builder.withMultisigMember(alice)
+            .withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david).build();
 
         vm.roll(block.number + 1);
 
@@ -64,14 +68,18 @@ contract SignerListTest is AragonTest {
     function test_WhenCloningTheContract() external {
         // It should initialize normally
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
     }
 
     function test_GivenADeployedContract() external {
         // It should refuse to initialize again
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         vm.expectRevert(bytes("Initializable: contract is already initialized"));
@@ -88,7 +96,9 @@ contract SignerListTest is AragonTest {
 
     function test_GivenCallingInitialize() external givenANewInstance givenCallingInitialize {
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         // It should set the DAO address
@@ -114,16 +124,20 @@ contract SignerListTest is AragonTest {
 
         // It should emit the SignersAdded event
         vm.expectEmit();
-        emit SignersAdded({signers: signers});
+        emit SignersAdded({ signers: signers });
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         // It should set the right values in general
 
         // 2
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         (reg, minSignerListLength) = signerList.settings();
@@ -144,9 +158,11 @@ contract SignerListTest is AragonTest {
 
         // It should emit the SignersAdded event
         vm.expectEmit();
-        emit SignersAdded({signers: signers});
+        emit SignersAdded({ signers: signers });
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         (reg, minSignerListLength) = signerList.settings();
@@ -172,26 +188,38 @@ contract SignerListTest is AragonTest {
         signers = new address[](uint256(type(uint16).max) + 1);
         vm.expectRevert(
             abi.encodeWithSelector(
-                SignerListLengthOutOfBounds.selector, type(uint16).max, uint256(type(uint16).max) + 1
+                SignerListLengthOutOfBounds.selector,
+                type(uint16).max,
+                uint256(type(uint16).max) + 1
             )
         );
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         // 2
         signers = new address[](uint256(type(uint16).max) + 10);
         vm.expectRevert(
             abi.encodeWithSelector(
-                SignerListLengthOutOfBounds.selector, type(uint16).max, uint256(type(uint16).max) + 10
+                SignerListLengthOutOfBounds.selector,
+                type(uint16).max,
+                uint256(type(uint16).max) + 10
             )
         );
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
     }
 
-    function test_RevertGiven_DuplicateAddressesOnInitialize() external givenANewInstance givenCallingInitialize {
+    function test_RevertGiven_DuplicateAddressesOnInitialize()
+        external
+        givenANewInstance
+        givenCallingInitialize
+    {
         // It should revert
 
         // 1
@@ -199,14 +227,18 @@ contract SignerListTest is AragonTest {
 
         vm.expectRevert(abi.encodeWithSelector(InvalidAddresslistUpdate.selector, signers[2]));
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
     }
 
     modifier whenCallingUpdateSettings() {
         // Initialize
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         // Grant update permission to Alice
@@ -235,7 +267,9 @@ contract SignerListTest is AragonTest {
 
         // It should emit a SignerListSettingsUpdated event
         vm.expectEmit();
-        emit SignerListSettingsUpdated({encryptionRegistry: encryptionRegistry, minSignerListLength: 0});
+        emit SignerListSettingsUpdated({
+            encryptionRegistry: encryptionRegistry, minSignerListLength: 0
+        });
         signerList.updateSettings(SignerList.Settings(encryptionRegistry, 0));
 
         // 2
@@ -252,11 +286,16 @@ contract SignerListTest is AragonTest {
 
         // It should emit a SignerListSettingsUpdated event
         vm.expectEmit();
-        emit SignerListSettingsUpdated({encryptionRegistry: encryptionRegistry, minSignerListLength: 4});
+        emit SignerListSettingsUpdated({
+            encryptionRegistry: encryptionRegistry, minSignerListLength: 4
+        });
         signerList.updateSettings(SignerList.Settings(encryptionRegistry, 4));
     }
 
-    function test_RevertWhen_UpdateSettingsWithoutThePermission() external whenCallingUpdateSettings {
+    function test_RevertWhen_UpdateSettingsWithoutThePermission()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
 
         vm.startPrank(bob);
@@ -272,7 +311,10 @@ contract SignerListTest is AragonTest {
         signerList.updateSettings(SignerList.Settings(encryptionRegistry, 0));
     }
 
-    function test_RevertWhen_EncryptionRegistryIsNotCompatible() external whenCallingUpdateSettings {
+    function test_RevertWhen_EncryptionRegistryIsNotCompatible()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
 
         vm.expectRevert(abi.encodeWithSelector(InvalidEncryptionRegistry.selector, address(dao)));
@@ -282,7 +324,10 @@ contract SignerListTest is AragonTest {
         signerList.updateSettings(SignerList.Settings(EncryptionRegistry(bob), 0));
     }
 
-    function test_RevertWhen_MinSignerListLengthIsBiggerThanTheListSize() external whenCallingUpdateSettings {
+    function test_RevertWhen_MinSignerListLengthIsBiggerThanTheListSize()
+        external
+        whenCallingUpdateSettings
+    {
         // It should revert
 
         // 1
@@ -366,7 +411,7 @@ contract SignerListTest is AragonTest {
         // It should emit the SignersAdded event
         newSigners[0] = address(300);
         vm.expectEmit();
-        emit SignersAdded({signers: newSigners});
+        emit SignersAdded({ signers: newSigners });
         signerList.addSigners(newSigners);
     }
 
@@ -381,7 +426,11 @@ contract SignerListTest is AragonTest {
         // 1
         vm.expectRevert(
             abi.encodeWithSelector(
-                DaoUnauthorized.selector, address(dao), address(signerList), alice, UPDATE_SIGNER_LIST_PERMISSION_ID
+                DaoUnauthorized.selector,
+                address(dao),
+                address(signerList),
+                alice,
+                UPDATE_SIGNER_LIST_PERMISSION_ID
             )
         );
         signerList.addSigners(newSigners);
@@ -390,26 +439,41 @@ contract SignerListTest is AragonTest {
         vm.startPrank(bob);
         vm.expectRevert(
             abi.encodeWithSelector(
-                DaoUnauthorized.selector, address(dao), address(signerList), bob, UPDATE_SIGNER_LIST_PERMISSION_ID
+                DaoUnauthorized.selector,
+                address(dao),
+                address(signerList),
+                bob,
+                UPDATE_SIGNER_LIST_PERMISSION_ID
             )
         );
         signerList.addSigners(newSigners);
     }
 
-    function test_RevertGiven_PassingMoreAddressesThanSupportedOnAddSigners() external whenCallingAddSigners {
+    function test_RevertGiven_PassingMoreAddressesThanSupportedOnAddSigners()
+        external
+        whenCallingAddSigners
+    {
         // It should revert
 
         uint256 addedSize = uint256(type(uint16).max);
 
         // 1
         address[] memory newSigners = new address[](addedSize);
-        vm.expectRevert(abi.encodeWithSelector(SignerListLengthOutOfBounds.selector, type(uint16).max, addedSize + 4));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SignerListLengthOutOfBounds.selector, type(uint16).max, addedSize + 4
+            )
+        );
         signerList.addSigners(newSigners);
 
         // 2
         addedSize = uint256(type(uint16).max) + 10;
         newSigners = new address[](addedSize);
-        vm.expectRevert(abi.encodeWithSelector(SignerListLengthOutOfBounds.selector, type(uint16).max, addedSize + 4));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SignerListLengthOutOfBounds.selector, type(uint16).max, addedSize + 4
+            )
+        );
         signerList.addSigners(newSigners);
     }
 
@@ -474,13 +538,13 @@ contract SignerListTest is AragonTest {
 
         vm.assertEq(signerList.addresslistLength(), 4);
         vm.assertEq(encryptionRegistry.accountList(0), alice);
-        vm.assertEq(encryptionRegistry.accountList(1), david);  // Swapped here
+        vm.assertEq(encryptionRegistry.accountList(1), david); // Swapped here
         vm.assertEq(encryptionRegistry.accountList(2), carol);
     }
 
     function test_GivenNoUnusedAddresses() external whenCallingAddSigners {
         // It should keep the encryption list as it is
-        
+
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_PERMISSION_ID);
 
@@ -569,7 +633,7 @@ contract SignerListTest is AragonTest {
         // It should emit the SignersRemoved event
         rmSigners[0] = bob;
         vm.expectEmit();
-        emit SignersRemoved({signers: rmSigners});
+        emit SignersRemoved({ signers: rmSigners });
         signerList.removeSigners(rmSigners);
     }
 
@@ -590,7 +654,11 @@ contract SignerListTest is AragonTest {
         // 1
         vm.expectRevert(
             abi.encodeWithSelector(
-                DaoUnauthorized.selector, address(dao), address(signerList), alice, UPDATE_SIGNER_LIST_PERMISSION_ID
+                DaoUnauthorized.selector,
+                address(dao),
+                address(signerList),
+                alice,
+                UPDATE_SIGNER_LIST_PERMISSION_ID
             )
         );
         signerList.removeSigners(newSigners);
@@ -599,7 +667,11 @@ contract SignerListTest is AragonTest {
         vm.startPrank(bob);
         vm.expectRevert(
             abi.encodeWithSelector(
-                DaoUnauthorized.selector, address(dao), address(signerList), bob, UPDATE_SIGNER_LIST_PERMISSION_ID
+                DaoUnauthorized.selector,
+                address(dao),
+                address(signerList),
+                bob,
+                UPDATE_SIGNER_LIST_PERMISSION_ID
             )
         );
         signerList.removeSigners(newSigners);
@@ -655,7 +727,9 @@ contract SignerListTest is AragonTest {
 
     modifier whenCallingIsListed() {
         signerList = SignerList(
-            createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+            createProxyAndCall(
+                address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+            )
         );
 
         _;
@@ -703,7 +777,11 @@ contract SignerListTest is AragonTest {
         _;
     }
 
-    function test_GivenTheMemberIsNotListedNow() external whenCallingIsListedAtBlock givenTheMemberWasListed {
+    function test_GivenTheMemberIsNotListedNow()
+        external
+        whenCallingIsListedAtBlock
+        givenTheMemberWasListed
+    {
         vm.roll(block.number + 1);
 
         // Replace the list
@@ -727,7 +805,11 @@ contract SignerListTest is AragonTest {
         vm.assertEq(signerList.isListedAtBlock(david, block.number - 1), true, "Should be a signer");
     }
 
-    function test_GivenTheMemberIsListedNow() external whenCallingIsListedAtBlock givenTheMemberWasListed {
+    function test_GivenTheMemberIsListedNow()
+        external
+        whenCallingIsListedAtBlock
+        givenTheMemberWasListed
+    {
         vm.roll(block.number + 1);
 
         // It returns true
@@ -758,15 +840,31 @@ contract SignerListTest is AragonTest {
         _;
     }
 
-    function test_GivenTheMemberIsDelistedNow() external whenCallingIsListedAtBlock givenTheMemberWasNotListed {
+    function test_GivenTheMemberIsDelistedNow()
+        external
+        whenCallingIsListedAtBlock
+        givenTheMemberWasNotListed
+    {
         // It returns false
-        vm.assertEq(signerList.isListedAtBlock(alice, block.number - 1), false, "Should not be a signer");
-        vm.assertEq(signerList.isListedAtBlock(bob, block.number - 1), false, "Should not be a signer");
-        vm.assertEq(signerList.isListedAtBlock(carol, block.number - 1), false, "Should not be a signer");
-        vm.assertEq(signerList.isListedAtBlock(david, block.number - 1), false, "Should not be a signer");
+        vm.assertEq(
+            signerList.isListedAtBlock(alice, block.number - 1), false, "Should not be a signer"
+        );
+        vm.assertEq(
+            signerList.isListedAtBlock(bob, block.number - 1), false, "Should not be a signer"
+        );
+        vm.assertEq(
+            signerList.isListedAtBlock(carol, block.number - 1), false, "Should not be a signer"
+        );
+        vm.assertEq(
+            signerList.isListedAtBlock(david, block.number - 1), false, "Should not be a signer"
+        );
     }
 
-    function test_GivenTheMemberIsEnlistedNow() external whenCallingIsListedAtBlock givenTheMemberWasNotListed {
+    function test_GivenTheMemberIsEnlistedNow()
+        external
+        whenCallingIsListedAtBlock
+        givenTheMemberWasNotListed
+    {
         // Add again
         address[] memory newSigners = new address[](4);
         newSigners[0] = alice;
@@ -776,10 +874,18 @@ contract SignerListTest is AragonTest {
         signerList.addSigners(newSigners);
 
         // It returns false
-        vm.assertEq(signerList.isListedAtBlock(alice, block.number - 1), false, "Should not be a signer");
-        vm.assertEq(signerList.isListedAtBlock(bob, block.number - 1), false, "Should not be a signer");
-        vm.assertEq(signerList.isListedAtBlock(carol, block.number - 1), false, "Should not be a signer");
-        vm.assertEq(signerList.isListedAtBlock(david, block.number - 1), false, "Should not be a signer");
+        vm.assertEq(
+            signerList.isListedAtBlock(alice, block.number - 1), false, "Should not be a signer"
+        );
+        vm.assertEq(
+            signerList.isListedAtBlock(bob, block.number - 1), false, "Should not be a signer"
+        );
+        vm.assertEq(
+            signerList.isListedAtBlock(carol, block.number - 1), false, "Should not be a signer"
+        );
+        vm.assertEq(
+            signerList.isListedAtBlock(david, block.number - 1), false, "Should not be a signer"
+        );
     }
 
     modifier whenCallingIsListedOrAppointedByListed() {
@@ -816,14 +922,20 @@ contract SignerListTest is AragonTest {
         assertEq(listedOrAppointedByListed, true, "listedOrAppointedByListed should be true");
     }
 
-    function test_GivenTheCallerIsAppointedByASigner() external whenCallingIsListedOrAppointedByListed {
+    function test_GivenTheCallerIsAppointedByASigner()
+        external
+        whenCallingIsListedOrAppointedByListed
+    {
         bool listedOrAppointedByListed = signerList.isListedOrAppointedByListed(david);
 
         // It listedOrAppointedByListed should be true
         assertEq(listedOrAppointedByListed, true, "listedOrAppointedByListed should be true");
     }
 
-    function test_GivenTheCallerIsNotListedOrAppointed() external whenCallingIsListedOrAppointedByListed {
+    function test_GivenTheCallerIsNotListedOrAppointed()
+        external
+        whenCallingIsListedOrAppointedByListed
+    {
         // 1
         bool listedOrAppointedByListed = signerList.isListedOrAppointedByListed(carol);
 
@@ -886,10 +998,12 @@ contract SignerListTest is AragonTest {
         address resolvedOwner;
 
         // It should return the resolved owner
-        resolvedOwner = signerList.getListedEncryptionOwnerAtBlock(address(0x1234), block.number - 1);
+        resolvedOwner =
+            signerList.getListedEncryptionOwnerAtBlock(address(0x1234), block.number - 1);
         assertEq(resolvedOwner, alice, "Should be alice");
 
-        resolvedOwner = signerList.getListedEncryptionOwnerAtBlock(address(0x2345), block.number - 1);
+        resolvedOwner =
+            signerList.getListedEncryptionOwnerAtBlock(address(0x2345), block.number - 1);
         assertEq(resolvedOwner, bob, "Should be bob");
     }
 
@@ -946,10 +1060,12 @@ contract SignerListTest is AragonTest {
         address resolvedOwner;
 
         // It should return the resolved owner
-        resolvedOwner = signerList.getListedEncryptionOwnerAtBlock(address(0x1234), block.number - 1);
+        resolvedOwner =
+            signerList.getListedEncryptionOwnerAtBlock(address(0x1234), block.number - 1);
         assertEq(resolvedOwner, alice, "Should be alice");
 
-        resolvedOwner = signerList.getListedEncryptionOwnerAtBlock(address(0x2345), block.number - 1);
+        resolvedOwner =
+            signerList.getListedEncryptionOwnerAtBlock(address(0x2345), block.number - 1);
         assertEq(resolvedOwner, bob, "Should be bob");
     }
 
@@ -960,10 +1076,12 @@ contract SignerListTest is AragonTest {
         address resolvedOwner;
 
         // It should return a zero value
-        resolvedOwner = signerList.getListedEncryptionOwnerAtBlock(address(0x3456), block.number - 1);
+        resolvedOwner =
+            signerList.getListedEncryptionOwnerAtBlock(address(0x3456), block.number - 1);
         assertEq(resolvedOwner, address(0), "Should be zero");
 
-        resolvedOwner = signerList.getListedEncryptionOwnerAtBlock(address(0x4567), block.number - 1);
+        resolvedOwner =
+            signerList.getListedEncryptionOwnerAtBlock(address(0x4567), block.number - 1);
         assertEq(resolvedOwner, address(0), "Should be zero");
     }
 
@@ -999,11 +1117,13 @@ contract SignerListTest is AragonTest {
 
         // It owner should be the given address
         // It votingWallet should be the resolved appointed wallet
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(alice, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(alice, block.number - 1);
         assertEq(resolvedOwner, alice, "Should be alice");
         assertEq(votingWallet, address(0x1234), "Should be 0x1234");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(bob, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(bob, block.number - 1);
         assertEq(resolvedOwner, bob, "Should be bob");
         assertEq(votingWallet, address(0x2345), "Should be 0x2345");
 
@@ -1011,11 +1131,13 @@ contract SignerListTest is AragonTest {
 
         // It owner should be the given address
         // It votingWallet should be the resolved appointed wallet
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(carol, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(carol, block.number - 1);
         assertEq(resolvedOwner, carol, "Should be carol");
         assertEq(votingWallet, carol, "Should be carol");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(david, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(david, block.number - 1);
         assertEq(resolvedOwner, david, "Should be david");
         assertEq(votingWallet, david, "Should be david");
     }
@@ -1030,11 +1152,13 @@ contract SignerListTest is AragonTest {
 
         // It owner should be the resolved owner
         // It votingWallet should be the given address
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0x1234), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0x1234), block.number - 1);
         assertEq(resolvedOwner, alice, "Should be alice");
         assertEq(votingWallet, address(0x1234), "Should be 0x1234");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0x2345), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0x2345), block.number - 1);
         assertEq(resolvedOwner, bob, "Should be bob");
         assertEq(votingWallet, address(0x2345), "Should be 0x2345");
     }
@@ -1075,11 +1199,13 @@ contract SignerListTest is AragonTest {
 
         // It owner should be the given address
         // It votingWallet should be the resolved appointed wallet
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(alice, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(alice, block.number - 1);
         assertEq(resolvedOwner, alice, "Should be alice");
         assertEq(votingWallet, address(0x1234), "Should be 0x1234");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(bob, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(bob, block.number - 1);
         assertEq(resolvedOwner, bob, "Should be bob");
         assertEq(votingWallet, address(0x2345), "Should be 0x2345");
 
@@ -1087,11 +1213,13 @@ contract SignerListTest is AragonTest {
 
         // It owner should be the given address
         // It votingWallet should be the resolved appointed wallet
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(carol, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(carol, block.number - 1);
         assertEq(resolvedOwner, carol, "Should be carol");
         assertEq(votingWallet, carol, "Should be carol");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(david, block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(david, block.number - 1);
         assertEq(resolvedOwner, david, "Should be david");
         assertEq(votingWallet, david, "Should be david");
     }
@@ -1106,11 +1234,13 @@ contract SignerListTest is AragonTest {
 
         // It owner should be the resolved owner
         // It votingWallet should be the given address
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0x1234), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0x1234), block.number - 1);
         assertEq(resolvedOwner, alice, "Should be alice");
         assertEq(votingWallet, address(0x1234), "Should be 0x1234");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0x2345), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0x2345), block.number - 1);
         assertEq(resolvedOwner, bob, "Should be bob");
         assertEq(votingWallet, address(0x2345), "Should be 0x2345");
     }
@@ -1125,15 +1255,18 @@ contract SignerListTest is AragonTest {
         // It should return a zero owner
         // It should return a zero votingWallet
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0), block.number - 1);
         assertEq(resolvedOwner, address(0), "Should be 0");
         assertEq(votingWallet, address(0), "Should be 0");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0x5555), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0x5555), block.number - 1);
         assertEq(resolvedOwner, address(0), "Should be 0");
         assertEq(votingWallet, address(0), "Should be 0");
 
-        (resolvedOwner, votingWallet) = signerList.resolveEncryptionAccountAtBlock(address(0xaaaa), block.number - 1);
+        (resolvedOwner, votingWallet) =
+            signerList.resolveEncryptionAccountAtBlock(address(0xaaaa), block.number - 1);
         assertEq(resolvedOwner, address(0), "Should be 0");
         assertEq(votingWallet, address(0), "Should be 0");
     }
@@ -1146,7 +1279,10 @@ contract SignerListTest is AragonTest {
         _;
     }
 
-    function test_GivenTheEncryptionRegistryHasNoAccounts() external whenCallingGetEncryptionRecipients {
+    function test_GivenTheEncryptionRegistryHasNoAccounts()
+        external
+        whenCallingGetEncryptionRecipients
+    {
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_PERMISSION_ID);
 
@@ -1292,7 +1428,9 @@ contract SignerListTest is AragonTest {
 
     function testFuzz_IsMemberIsFalseByDefault(uint256 _randomEntropy) public view {
         assertEq(
-            signerList.isListed(vm.addr(uint256(keccak256(abi.encodePacked(_randomEntropy))))), false, "Should be false"
+            signerList.isListed(vm.addr(uint256(keccak256(abi.encodePacked(_randomEntropy))))),
+            false,
+            "Should be false"
         );
     }
 }

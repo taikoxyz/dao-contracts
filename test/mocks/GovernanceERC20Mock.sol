@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity >=0.8.17 <0.9.0;
 
-import {GovernanceERC20} from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {ERC20VotesUpgradeable} from
-    "@openzeppelin/contracts-upgradeable/token/ERC20/extensions/ERC20VotesUpgradeable.sol";
-import {SafeCastUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/math/SafeCastUpgradeable.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { GovernanceERC20 } from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
+import {
+    ERC20VotesUpgradeable
+} from "@openzeppelin/contracts-upgradeable/token/ERC20/extensions/ERC20VotesUpgradeable.sol";
+import {
+    SafeCastUpgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/math/SafeCastUpgradeable.sol";
 
 contract GovernanceERC20Mock is GovernanceERC20 {
     constructor(address _dao)
@@ -13,7 +16,7 @@ contract GovernanceERC20Mock is GovernanceERC20 {
             IDAO(_dao),
             "Mock Votes token",
             "MTK",
-            MintSettings({amounts: new uint256[](0), receivers: new address[](0)})
+            MintSettings({ amounts: new uint256[](0), receivers: new address[](0) })
         )
     {
         // MintSettings memory _mintSettings = MintSettings({amounts: new uint256[](0), receivers: new address[](0)});
@@ -33,7 +36,13 @@ contract GovernanceERC20Mock is GovernanceERC20 {
         super._mint(to, amount);
     }
 
-    function _delegate(address delegator, address delegatee) internal override(ERC20VotesUpgradeable) {
+    function _delegate(
+        address delegator,
+        address delegatee
+    )
+        internal
+        override(ERC20VotesUpgradeable)
+    {
         super._delegate(delegator, delegatee);
     }
 

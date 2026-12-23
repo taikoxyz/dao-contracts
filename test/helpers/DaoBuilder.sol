@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.17;
 
-import {Test} from "forge-std/Test.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {Multisig} from "../../src/Multisig.sol";
-import {EmergencyMultisig} from "../../src/EmergencyMultisig.sol";
-import {OptimisticTokenVotingPlugin} from "../../src/OptimisticTokenVotingPlugin.sol";
-import {SignerList, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID} from "../../src/SignerList.sol";
-import {EncryptionRegistry} from "../../src/EncryptionRegistry.sol";
-import {EncryptionRegistryV2} from "../../src/EncryptionRegistryV2.sol";
-import {createProxyAndCall} from "../../src/helpers/proxy.sol";
-import {RATIO_BASE} from "@aragon/osx/plugins/utils/Ratio.sol";
-import {TaikoL1Mock, TaikoL1PausedMock, TaikoL1WithOldLastBlock, TaikoL1Incompatible} from "../mocks/TaikoL1Mock.sol";
-import {ITaikoL1} from "../../src/adapted-dependencies/ITaikoL1.sol";
-import {ALICE_ADDRESS, TAIKO_BRIDGE_ADDRESS} from "../constants.sol";
-import {GovernanceERC20Mock} from "../mocks/GovernanceERC20Mock.sol";
+import { EmergencyMultisig } from "../../src/EmergencyMultisig.sol";
+import { EncryptionRegistry } from "../../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../../src/EncryptionRegistryV2.sol";
+import { Multisig } from "../../src/Multisig.sol";
+import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlugin.sol";
+import { SignerList, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID } from "../../src/SignerList.sol";
+import { ITaikoL1 } from "../../src/adapted-dependencies/ITaikoL1.sol";
+import { createProxyAndCall } from "../../src/helpers/proxy.sol";
+import { ALICE_ADDRESS, TAIKO_BRIDGE_ADDRESS } from "../constants.sol";
+import { GovernanceERC20Mock } from "../mocks/GovernanceERC20Mock.sol";
+import {
+    TaikoL1Incompatible,
+    TaikoL1Mock,
+    TaikoL1PausedMock,
+    TaikoL1WithOldLastBlock
+} from "../mocks/TaikoL1Mock.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { RATIO_BASE } from "@aragon/osx/plugins/utils/Ratio.sol";
+import { Test } from "forge-std/Test.sol";
 
 /// @dev When this address has code, the DAO's are built with the second version of the registry. It lets a suite run again on it, however many builders its tests create.
-address constant BUILD_WITH_REGISTRY_V2 = address(uint160(uint256(keccak256("BUILD_WITH_REGISTRY_V2"))));
+address constant BUILD_WITH_REGISTRY_V2 =
+    address(uint160(uint256(keccak256("BUILD_WITH_REGISTRY_V2"))));
 
 contract DaoBuilder is Test {
     address immutable DAO_BASE = address(new DAO());
@@ -83,8 +89,14 @@ contract DaoBuilder is Test {
         return this;
     }
 
-    function withTokenHolder(address newTokenHolder, uint256 amount) public returns (DaoBuilder) {
-        tokenHolders.push(MintEntry({tokenHolder: newTokenHolder, amount: amount}));
+    function withTokenHolder(
+        address newTokenHolder,
+        uint256 amount
+    )
+        public
+        returns (DaoBuilder)
+    {
+        tokenHolders.push(MintEntry({ tokenHolder: newTokenHolder, amount: amount }));
         return this;
     }
 
@@ -119,7 +131,10 @@ contract DaoBuilder is Test {
         return this;
     }
 
-    function withL2AggregationGracePeriod(uint32 newL2AggregationGracePeriod) public returns (DaoBuilder) {
+    function withL2AggregationGracePeriod(uint32 newL2AggregationGracePeriod)
+        public
+        returns (DaoBuilder)
+    {
         l2AggregationGracePeriod = newL2AggregationGracePeriod;
         return this;
     }
@@ -184,11 +199,10 @@ contract DaoBuilder is Test {
     {
         // Deploy the DAO with `this` as root
         dao = DAO(
-            payable(
-                createProxyAndCall(
-                    address(DAO_BASE), abi.encodeCall(DAO.initialize, ("", address(this), address(0x0), ""))
-                )
-            )
+            payable(createProxyAndCall(
+                    address(DAO_BASE),
+                    abi.encodeCall(DAO.initialize, ("", address(this), address(0x0), ""))
+                ))
         );
 
         // Deploy ERC20 token
@@ -215,14 +229,14 @@ contract DaoBuilder is Test {
 
         {
             OptimisticTokenVotingPlugin.OptimisticGovernanceSettings memory targetContractSettings =
-            OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
-                minVetoRatio: minVetoRatio,
-                minDuration: minDuration,
-                timelockPeriod: timelockPeriod,
-                l2InactivityPeriod: l2InactivityPeriod,
-                l2AggregationGracePeriod: l2AggregationGracePeriod,
-                skipL2: skipL2
-            });
+                OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
+                    minVetoRatio: minVetoRatio,
+                    minDuration: minDuration,
+                    timelockPeriod: timelockPeriod,
+                    l2InactivityPeriod: l2InactivityPeriod,
+                    l2AggregationGracePeriod: l2AggregationGracePeriod,
+                    skipL2: skipL2
+                });
 
             optimisticPlugin = OptimisticTokenVotingPlugin(
                 createProxyAndCall(
@@ -247,14 +261,20 @@ contract DaoBuilder is Test {
             }
 
             signerList = SignerList(
-                createProxyAndCall(address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers)))
+                createProxyAndCall(
+                    address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
+                )
             );
             encryptionRegistry = BUILD_WITH_REGISTRY_V2.code.length == 0
                 ? new EncryptionRegistry(signerList)
                 : EncryptionRegistry(address(new EncryptionRegistryV2(signerList)));
             dao.grant(address(signerList), address(this), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
-            signerList.updateSettings(SignerList.Settings(encryptionRegistry, uint16(signers.length)));
-            dao.revoke(address(signerList), address(this), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
+            signerList.updateSettings(
+                SignerList.Settings(encryptionRegistry, uint16(signers.length))
+            );
+            dao.revoke(
+                address(signerList), address(this), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
+            );
         }
 
         // Standard multisig
@@ -268,7 +288,9 @@ contract DaoBuilder is Test {
             });
 
             multisig = Multisig(
-                createProxyAndCall(address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings)))
+                createProxyAndCall(
+                    address(MULTISIG_BASE), abi.encodeCall(Multisig.initialize, (dao, settings))
+                )
             );
         }
 
@@ -283,7 +305,8 @@ contract DaoBuilder is Test {
 
             emergencyMultisig = EmergencyMultisig(
                 createProxyAndCall(
-                    address(EMERGENCY_MULTISIG_BASE), abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
+                    address(EMERGENCY_MULTISIG_BASE),
+                    abi.encodeCall(EmergencyMultisig.initialize, (dao, settings))
                 )
             );
         }
@@ -292,14 +315,24 @@ contract DaoBuilder is Test {
         dao.grant(address(dao), address(optimisticPlugin), dao.EXECUTE_PERMISSION_ID());
 
         // Multisig can create proposals on the optimistic plugin
-        dao.grant(address(optimisticPlugin), address(multisig), optimisticPlugin.PROPOSER_PERMISSION_ID());
+        dao.grant(
+            address(optimisticPlugin), address(multisig), optimisticPlugin.PROPOSER_PERMISSION_ID()
+        );
 
         // Emergency Multisig can create proposals on the optimistic plugin
-        dao.grant(address(optimisticPlugin), address(emergencyMultisig), optimisticPlugin.PROPOSER_PERMISSION_ID());
+        dao.grant(
+            address(optimisticPlugin),
+            address(emergencyMultisig),
+            optimisticPlugin.PROPOSER_PERMISSION_ID()
+        );
 
         if (optimisticProposers.length > 0) {
             for (uint256 i = 0; i < optimisticProposers.length; i++) {
-                dao.grant(address(optimisticPlugin), optimisticProposers[i], optimisticPlugin.PROPOSER_PERMISSION_ID());
+                dao.grant(
+                    address(optimisticPlugin),
+                    optimisticProposers[i],
+                    optimisticPlugin.PROPOSER_PERMISSION_ID()
+                );
             }
         } else {
             // Ensure that at least the owner can propose

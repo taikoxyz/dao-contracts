@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Test} from "forge-std/Test.sol";
-import {PqCouncilTest} from "./base/PqCouncilTest.sol";
-import {SafeMock} from "./mocks/WalletMocks.sol";
-import {EncryptionRegistry} from "../src/EncryptionRegistry.sol";
-import {EncryptionRegistryV2} from "../src/EncryptionRegistryV2.sol";
-import {SignerList} from "../src/SignerList.sol";
+import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
+import { SignerList } from "../src/SignerList.sol";
+import { PqCouncilTest } from "./base/PqCouncilTest.sol";
+import { SafeMock } from "./mocks/WalletMocks.sol";
+import { Test } from "forge-std/Test.sol";
 
 contract OpenRegistryV2 is EncryptionRegistryV2 {
-    constructor(SignerList _signerList) EncryptionRegistryV2(_signerList) {}
+    constructor(SignerList _signerList) EncryptionRegistryV2(_signerList) { }
 
     function isApproved(address _member) external view returns (bool) {
         return pqApprovedRound[_member] == pqRound;
@@ -70,7 +70,9 @@ contract CouncilHandler is Test {
             _agent = _next(_agent);
         }
         _call(
-            block.timestamp < v2.pqRequiredUntil() && !v2.isPqRequired() ? "appointSuspended" : "appoint",
+            block.timestamp < v2.pqRequiredUntil() && !v2.isPqRequired()
+                ? "appointSuspended"
+                : "appoint",
             _pick(_from),
             address(v2),
             abi.encodeCall(v2.appointAgent, (_pick(_agent)))
@@ -82,13 +84,19 @@ contract CouncilHandler is Test {
     }
 
     function setKey(uint256 _from, uint256 _member, bytes32 _key, bool _own) external {
-        bytes memory call =
-            _own ? abi.encodeCall(v2.setOwnPublicKey, (_key)) : abi.encodeCall(v2.setPublicKey, (_pick(_member), _key));
+        bytes memory call = _own
+            ? abi.encodeCall(v2.setOwnPublicKey, (_key))
+            : abi.encodeCall(v2.setPublicKey, (_pick(_member), _key));
         _call("key", _pick(_from), address(v2), call);
     }
 
     function setPqKey(uint256 _from, uint256 _member) external {
-        _call("pqKey", _pick(_from), address(v2), abi.encodeCall(v2.setPqPublicKey, (_pick(_member), new bytes(1184))));
+        _call(
+            "pqKey",
+            _pick(_from),
+            address(v2),
+            abi.encodeCall(v2.setPqPublicKey, (_pick(_member), new bytes(1184)))
+        );
     }
 
     /// @dev One way only, as on the chain
@@ -99,7 +107,10 @@ contract CouncilHandler is Test {
     /// @dev Someone who has not migrated takes the place of an account without a role. Otherwise all of them would have migrated soon
     function newcomer(uint256 _who) external {
         address who = _pick(_who);
-        if (signerList.isListed(who) || v2.registeredAppointerOf(who) != address(0) || v2.isApproved(who)) return;
+        if (
+            signerList.isListed(who) || v2.registeredAppointerOf(who) != address(0)
+                || v2.isApproved(who)
+        ) return;
         vm.etch(who, initialCode[who]);
         count["newcomer"]++;
     }
@@ -122,7 +133,12 @@ contract CouncilHandler is Test {
     }
 
     function removeSigner(uint256 _who) external {
-        _call("remove", dao, address(signerList), abi.encodeCall(signerList.removeSigners, (_one(_who))));
+        _call(
+            "remove",
+            dao,
+            address(signerList),
+            abi.encodeCall(signerList.removeSigners, (_one(_who)))
+        );
     }
 
     /// @param _names Bitmap of the accounts of the pool that the DAO names, listed or not
@@ -157,7 +173,8 @@ contract CouncilHandler is Test {
     function useRegistry(bool _second, uint256 _minLength) external {
         EncryptionRegistry registry = _second ? EncryptionRegistry(address(v2)) : v1;
         uint16 minLength = uint16(bound(_minLength, 3, 5));
-        bytes memory call = abi.encodeCall(signerList.updateSettings, (SignerList.Settings(registry, minLength)));
+        bytes memory call =
+            abi.encodeCall(signerList.updateSettings, (SignerList.Settings(registry, minLength)));
         _call(_second ? "second" : "first", dao, address(signerList), call);
     }
 
@@ -165,7 +182,9 @@ contract CouncilHandler is Test {
         _call("clean", _pick(_from), address(v2), abi.encodeCall(v2.removeUnused, ()));
         missedSigners = false;
         for (uint256 i; i < pool.length; i++) {
-            assertTrue(signerList.isListed(pool[i]) || !v2.hasRecords(pool[i]), "It has left some records");
+            assertTrue(
+                signerList.isListed(pool[i]) || !v2.hasRecords(pool[i]), "It has left some records"
+            );
         }
     }
 
@@ -177,14 +196,21 @@ contract CouncilHandler is Test {
         vm.startPrank(_pick(_from));
         try v2.requirePqUntil(0, pool) {
             assertTrue(false, "Only the DAO can change the requirement");
-        } catch {}
+        } catch { }
         try v2.importAccounts(v1) {
             assertTrue(false, "Only the DAO can import");
-        } catch {}
+        } catch { }
         vm.stopPrank();
     }
 
-    function _call(string memory _name, address _from, address _to, bytes memory _data) internal {
+    function _call(
+        string memory _name,
+        address _from,
+        address _to,
+        bytes memory _data
+    )
+        internal
+    {
         vm.prank(_from);
         (bool ok,) = _to.call(_data);
         if (ok) count[_name]++;
@@ -301,7 +327,9 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
         (EncryptionRegistry current, uint16 required) = signerList.settings();
         bool inUse = address(current) == address(v2);
         bool isRequired = v2.isPqRequired();
-        assertLe(v2.pqRequiredUntil(), block.timestamp + 365 days, "A mistake lasts for a year at most");
+        assertLe(
+            v2.pqRequiredUntil(), block.timestamp + 365 days, "A mistake lasts for a year at most"
+        );
 
         uint256 recoverable;
         for (uint256 i; i < handler.poolLength(); i++) {
@@ -321,14 +349,17 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             // Also while it is suspended, because it may resume
             if (block.timestamp < v2.pqRequiredUntil() && open.isApproved(who)) {
                 assertFalse(
-                    v2.isEcdsaControlled(itsAgent == address(0) ? who : itsAgent), "An approved seat has gone back"
+                    v2.isEcdsaControlled(itsAgent == address(0) ? who : itsAgent),
+                    "An approved seat has gone back"
                 );
             }
 
             uint256 length = v2.pqPublicKeyOf(who).length;
             assertTrue(length == 0 || length == 1184, "Not an ML-KEM-768 key");
 
-            if (signerList.isListed(who) && open.isApproved(who) && !open.isKeyAlive(who)) recoverable++;
+            if (signerList.isListed(who) && open.isApproved(who) && !open.isKeyAlive(who)) {
+                recoverable++;
+            }
             if (inUse) _checkVoter(who, itsAgent, isRequired);
         }
         // Whatever their agents are, these members can appoint another one or vote themselves
@@ -339,15 +370,21 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
 
     /// @dev Asks as the multisigs do
     function _checkVoter(address _who, address _itsAgent, bool _isRequired) internal {
-        (address owner, address voter) = signerList.resolveEncryptionAccountAtBlock(_who, block.number - 1);
+        (address owner, address voter) =
+            signerList.resolveEncryptionAccountAtBlock(_who, block.number - 1);
         bool votes = owner != address(0) && voter == _who;
         if (votes) {
             assertTrue(signerList.isListed(owner), "The voter does not represent a member");
             (address ownersAgent,) = v2.accounts(owner);
-            assertEq(ownersAgent == address(0) ? owner : ownersAgent, _who, "It votes for someone else");
+            assertEq(
+                ownersAgent == address(0) ? owner : ownersAgent, _who, "It votes for someone else"
+            );
         }
         if (votes && _isRequired) {
-            assertTrue(open.isApproved(owner) && handler.isNamed(owner), "The DAO has not approved the seat");
+            assertTrue(
+                open.isApproved(owner) && handler.isNamed(owner),
+                "The DAO has not approved the seat"
+            );
             assertTrue(v2.isPqSeat(owner), "ECDSA controls the member or the voter");
         }
 
@@ -356,9 +393,17 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
         address itsVoter = _itsAgent == address(0) ? _who : _itsAgent;
         (owner, voter) = signerList.resolveEncryptionAccountAtBlock(itsVoter, block.number - 1);
         bool blocked = itsVoter != _who && signerList.isListed(itsVoter);
-        assertTrue(!blocked || handler.missedSigners(), "The agent became a member, and locks the vote");
-        assertEq(owner == _who && voter == itsVoter, !blocked && v2.canVote(_who), "The seat has lost its vote");
-        if (!_isRequired) assertTrue(v2.canVote(_who), "Nobody loses the vote without a requirement");
+        assertTrue(
+            !blocked || handler.missedSigners(), "The agent became a member, and locks the vote"
+        );
+        assertEq(
+            owner == _who && voter == itsVoter,
+            !blocked && v2.canVote(_who),
+            "The seat has lost its vote"
+        );
+        if (!_isRequired) {
+            assertTrue(v2.canVote(_who), "Nobody loses the vote without a requirement");
+        }
     }
 
     function _checkList() internal {
@@ -374,7 +419,10 @@ contract EncryptionRegistryV2Invariants is PqCouncilTest {
             for (uint256 j; j < list.length; j++) {
                 if (list[j] == who) registered = true;
             }
-            assertTrue(registered || !open.hasRecords(who), "It has records, and removeUnused() does not see it");
+            assertTrue(
+                registered || !open.hasRecords(who),
+                "It has records, and removeUnused() does not see it"
+            );
         }
         address[] memory recipients = signerList.getEncryptionAgents();
         for (uint256 i; i < recipients.length; i++) {

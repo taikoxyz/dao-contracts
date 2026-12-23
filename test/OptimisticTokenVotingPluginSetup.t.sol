@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Test} from "forge-std/Test.sol";
-import {OptimisticTokenVotingPlugin} from "../src/OptimisticTokenVotingPlugin.sol";
-import {OptimisticTokenVotingPluginSetup} from "../src/setup/OptimisticTokenVotingPluginSetup.sol";
-import {GovernanceERC20} from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
-import {GovernanceWrappedERC20} from "@aragon/osx/token/ERC20/governance/GovernanceWrappedERC20.sol";
-import {IERC20Upgradeable} from "@openzeppelin/contracts-upgradeable/token/ERC20/IERC20Upgradeable.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {RATIO_BASE} from "@aragon/osx/plugins/utils/Ratio.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IPluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
-import {PermissionLib} from "@aragon/osx/core/permission/PermissionLib.sol";
-import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
-import {ERC20Mock} from "./mocks/ERC20Mock.sol";
-import {DaoUnauthorized} from "@aragon/osx/core/utils/auth.sol";
-import {ITaikoL1} from "../src/adapted-dependencies/ITaikoL1.sol";
+import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
+import { ITaikoL1 } from "../src/adapted-dependencies/ITaikoL1.sol";
+import {
+    OptimisticTokenVotingPluginSetup
+} from "../src/setup/OptimisticTokenVotingPluginSetup.sol";
+import { ERC20Mock } from "./mocks/ERC20Mock.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PermissionLib } from "@aragon/osx/core/permission/PermissionLib.sol";
+import { DaoUnauthorized } from "@aragon/osx/core/utils/auth.sol";
+import { IPluginSetup } from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
+import { RATIO_BASE } from "@aragon/osx/plugins/utils/Ratio.sol";
+import { GovernanceERC20 } from "@aragon/osx/token/ERC20/governance/GovernanceERC20.sol";
+import {
+    GovernanceWrappedERC20
+} from "@aragon/osx/token/ERC20/governance/GovernanceWrappedERC20.sol";
+import {
+    IERC20Upgradeable
+} from "@openzeppelin/contracts-upgradeable/token/ERC20/IERC20Upgradeable.sol";
+import { ERC1967Proxy } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import { Test } from "forge-std/Test.sol";
 
 contract OptimisticTokenVotingPluginSetupTest is Test {
     OptimisticTokenVotingPluginSetup public pluginSetup;
@@ -45,15 +51,18 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
                 GovernanceERC20.MintSettings(new address[](0), new uint256[](0));
             governanceERC20Base = new GovernanceERC20(IDAO(address(0x0)), "", "", _mintSettings);
             // Base
-            governanceWrappedERC20Base = new GovernanceWrappedERC20(IERC20Upgradeable(address(0x0)), "", "");
+            governanceWrappedERC20Base =
+                new GovernanceWrappedERC20(IERC20Upgradeable(address(0x0)), "", "");
             dao = DAO(
-                payable(
-                    createProxyAndCall(address(daoBase), abi.encodeCall(DAO.initialize, ("", alice, address(0x0), "")))
-                )
+                payable(createProxyAndCall(
+                        address(daoBase),
+                        abi.encodeCall(DAO.initialize, ("", alice, address(0x0), ""))
+                    ))
             );
         }
 
-        pluginSetup = new OptimisticTokenVotingPluginSetup(governanceERC20Base, governanceWrappedERC20Base);
+        pluginSetup =
+            new OptimisticTokenVotingPluginSetup(governanceERC20Base, governanceWrappedERC20Base);
 
         // Default params
         votingSettings = OptimisticTokenVotingPlugin.OptimisticGovernanceSettings({
@@ -65,11 +74,11 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             skipL2: false
         });
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(governanceERC20Base),
-            name: "Wrapped Token",
-            symbol: "wTK"
+            addr: address(governanceERC20Base), name: "Wrapped Token", symbol: "wTK"
         });
-        mintSettings = GovernanceERC20.MintSettings({receivers: new address[](0), amounts: new uint256[](0)});
+        mintSettings = GovernanceERC20.MintSettings({
+            receivers: new address[](0), amounts: new uint256[](0)
+        });
         taikoL1 = ITaikoL1(address(0x66666666));
         taikoBridge = address(0x55555555);
         stdProposalMinDuration = 10 days;
@@ -81,9 +90,15 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         setUp();
 
         assertEq(pluginSetup.implementation() != address(0), true);
-        assertEq(pluginSetup.governanceERC20Base(), address(governanceERC20Base), "Address should be equal");
         assertEq(
-            pluginSetup.governanceWrappedERC20Base(), address(governanceWrappedERC20Base), "Address should be equal"
+            pluginSetup.governanceERC20Base(),
+            address(governanceERC20Base),
+            "Address should be equal"
+        );
+        assertEq(
+            pluginSetup.governanceWrappedERC20Base(),
+            address(governanceWrappedERC20Base),
+            "Address should be equal"
         );
     }
 
@@ -91,12 +106,16 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(OptimisticTokenVotingPluginSetup.EmptyAddress.selector)
         );
-        new OptimisticTokenVotingPluginSetup(GovernanceERC20(address(0)), governanceWrappedERC20Base);
+        new OptimisticTokenVotingPluginSetup(
+            GovernanceERC20(address(0)), governanceWrappedERC20Base
+        );
 
         vm.expectRevert(
             abi.encodeWithSelector(OptimisticTokenVotingPluginSetup.EmptyAddress.selector)
         );
-        new OptimisticTokenVotingPluginSetup(governanceERC20Base, GovernanceWrappedERC20(address(0)));
+        new OptimisticTokenVotingPluginSetup(
+            governanceERC20Base, GovernanceWrappedERC20(address(0))
+        );
     }
 
     function test_ShouldEncodeInstallationParams_Default() public view {
@@ -176,9 +195,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
     function test_ShouldEncodeInstallationParams_2() public {
         // Custom 2
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(0x5678),
-            name: "Wrapped New Coin",
-            symbol: "wNCN"
+            addr: address(0x5678), name: "Wrapped New Coin", symbol: "wNCN"
         });
         bytes memory output = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
@@ -203,9 +220,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         address[] memory receivers = new address[](1);
         receivers[0] = address(0x6789);
         uint256[] memory amounts = new uint256[](1);
-        amounts[0] = 1234567890;
+        amounts[0] = 1_234_567_890;
 
-        mintSettings = GovernanceERC20.MintSettings({receivers: receivers, amounts: amounts});
+        mintSettings = GovernanceERC20.MintSettings({ receivers: receivers, amounts: amounts });
         bytes memory output = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
                 votingSettings,
@@ -256,9 +273,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             skipL2: false
         });
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(governanceWrappedERC20Base),
-            name: "Super wToken",
-            symbol: "SwTK"
+            addr: address(governanceWrappedERC20Base), name: "Super wToken", symbol: "SwTK"
         });
         address[] memory receivers = new address[](2);
         receivers[0] = address(0x1234);
@@ -266,7 +281,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         uint256[] memory amounts = new uint256[](2);
         amounts[0] = 2000;
         amounts[1] = 5000;
-        mintSettings = GovernanceERC20.MintSettings({receivers: receivers, amounts: amounts});
+        mintSettings = GovernanceERC20.MintSettings({ receivers: receivers, amounts: amounts });
         stdProposalMinDuration = 6 days;
         stdProposer = address(0x3456);
         emergencyProposer = address(0x7890);
@@ -291,12 +306,22 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
 
         // Voting
         assertEq(
-            _decodedInstallationParams.votingSettings.minVetoRatio, uint32(RATIO_BASE / 4), "Incorrect minVetoRatio"
+            _decodedInstallationParams.votingSettings.minVetoRatio,
+            uint32(RATIO_BASE / 4),
+            "Incorrect minVetoRatio"
         );
-        assertEq(_decodedInstallationParams.votingSettings.minDuration, 10 days, "Incorrect minDuration");
-        assertEq(_decodedInstallationParams.votingSettings.timelockPeriod, 12 days, "Incorrect timelockPeriod");
         assertEq(
-            _decodedInstallationParams.votingSettings.l2InactivityPeriod, 22 minutes, "Incorrect l2InactivityPeriod"
+            _decodedInstallationParams.votingSettings.minDuration, 10 days, "Incorrect minDuration"
+        );
+        assertEq(
+            _decodedInstallationParams.votingSettings.timelockPeriod,
+            12 days,
+            "Incorrect timelockPeriod"
+        );
+        assertEq(
+            _decodedInstallationParams.votingSettings.l2InactivityPeriod,
+            22 minutes,
+            "Incorrect l2InactivityPeriod"
         );
         assertEq(
             _decodedInstallationParams.votingSettings.l2AggregationGracePeriod,
@@ -310,25 +335,55 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             address(governanceWrappedERC20Base),
             "Incorrect token address"
         );
-        assertEq(_decodedInstallationParams.tokenSettings.name, "Super wToken", "Incorrect token address");
+        assertEq(
+            _decodedInstallationParams.tokenSettings.name, "Super wToken", "Incorrect token address"
+        );
         assertEq(_decodedInstallationParams.tokenSettings.symbol, "SwTK", "Incorrect token address");
 
         // Mint
-        assertEq(_decodedInstallationParams.mintSettings.receivers.length, 2, "Incorrect receivers.length");
-        assertEq(_decodedInstallationParams.mintSettings.receivers[0], address(0x1234), "Incorrect receivers[0]");
-        assertEq(_decodedInstallationParams.mintSettings.receivers[1], address(0x5678), "Incorrect receivers[1]");
-        assertEq(_decodedInstallationParams.mintSettings.amounts.length, 2, "Incorrect amounts.length");
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers.length,
+            2,
+            "Incorrect receivers.length"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers[0],
+            address(0x1234),
+            "Incorrect receivers[0]"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers[1],
+            address(0x5678),
+            "Incorrect receivers[1]"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.amounts.length, 2, "Incorrect amounts.length"
+        );
         assertEq(_decodedInstallationParams.mintSettings.amounts[0], 2000, "Incorrect amounts[0]");
         assertEq(_decodedInstallationParams.mintSettings.amounts[1], 5000, "Incorrect amounts[1]");
 
         // Taiko contracts
         assertEq(address(_decodedInstallationParams.taikoL1), address(0x9999), "Incorrect taikoL1");
-        assertEq(address(_decodedInstallationParams.taikoBridge), address(0xaaaa), "Incorrect taikoBridge");
+        assertEq(
+            address(_decodedInstallationParams.taikoBridge),
+            address(0xaaaa),
+            "Incorrect taikoBridge"
+        );
 
         // Proposals
-        assertEq(_decodedInstallationParams.stdProposalMinDuration, 6 days, "Incorrect stdProposalMinDuration");
-        assertEq(_decodedInstallationParams.stdProposer, address(0x3456), "Incorrect standard proposer");
-        assertEq(_decodedInstallationParams.emergencyProposer, address(0x7890), "Incorrect emergency proposer");
+        assertEq(
+            _decodedInstallationParams.stdProposalMinDuration,
+            6 days,
+            "Incorrect stdProposalMinDuration"
+        );
+        assertEq(
+            _decodedInstallationParams.stdProposer, address(0x3456), "Incorrect standard proposer"
+        );
+        assertEq(
+            _decodedInstallationParams.emergencyProposer,
+            address(0x7890),
+            "Incorrect emergency proposer"
+        );
     }
 
     function test_ShouldDecodeInstallationParams_2() public {
@@ -341,9 +396,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             skipL2: true
         });
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(governanceWrappedERC20Base),
-            name: "Mega wToken",
-            symbol: "MwTK"
+            addr: address(governanceWrappedERC20Base), name: "Mega wToken", symbol: "MwTK"
         });
         address[] memory receivers = new address[](4);
         receivers[0] = address(0x1111);
@@ -355,7 +408,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         amounts[1] = 2000;
         amounts[2] = 3000;
         amounts[3] = 4000;
-        mintSettings = GovernanceERC20.MintSettings({receivers: receivers, amounts: amounts});
+        mintSettings = GovernanceERC20.MintSettings({ receivers: receivers, amounts: amounts });
         stdProposalMinDuration = 9 days;
         stdProposer = address(0x6666);
         emergencyProposer = address(0x8888);
@@ -380,12 +433,22 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
 
         // Voting
         assertEq(
-            _decodedInstallationParams.votingSettings.minVetoRatio, uint32(RATIO_BASE / 5), "Incorrect minVetoRatio"
+            _decodedInstallationParams.votingSettings.minVetoRatio,
+            uint32(RATIO_BASE / 5),
+            "Incorrect minVetoRatio"
         );
-        assertEq(_decodedInstallationParams.votingSettings.minDuration, 12 days, "Incorrect minDuration");
-        assertEq(_decodedInstallationParams.votingSettings.timelockPeriod, 9 days, "Incorrect timelockPeriod");
         assertEq(
-            _decodedInstallationParams.votingSettings.l2InactivityPeriod, 44 minutes, "Incorrect l2InactivityPeriod"
+            _decodedInstallationParams.votingSettings.minDuration, 12 days, "Incorrect minDuration"
+        );
+        assertEq(
+            _decodedInstallationParams.votingSettings.timelockPeriod,
+            9 days,
+            "Incorrect timelockPeriod"
+        );
+        assertEq(
+            _decodedInstallationParams.votingSettings.l2InactivityPeriod,
+            44 minutes,
+            "Incorrect l2InactivityPeriod"
         );
         assertEq(
             _decodedInstallationParams.votingSettings.l2AggregationGracePeriod,
@@ -399,16 +462,40 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             address(governanceWrappedERC20Base),
             "Incorrect token address"
         );
-        assertEq(_decodedInstallationParams.tokenSettings.name, "Mega wToken", "Incorrect token address");
+        assertEq(
+            _decodedInstallationParams.tokenSettings.name, "Mega wToken", "Incorrect token address"
+        );
         assertEq(_decodedInstallationParams.tokenSettings.symbol, "MwTK", "Incorrect token address");
 
         // Mint
-        assertEq(_decodedInstallationParams.mintSettings.receivers.length, 4, "Incorrect receivers.length");
-        assertEq(_decodedInstallationParams.mintSettings.receivers[0], address(0x1111), "Incorrect receivers[0]");
-        assertEq(_decodedInstallationParams.mintSettings.receivers[1], address(0x2222), "Incorrect receivers[1]");
-        assertEq(_decodedInstallationParams.mintSettings.receivers[2], address(0x3333), "Incorrect receivers[2]");
-        assertEq(_decodedInstallationParams.mintSettings.receivers[3], address(0x4444), "Incorrect receivers[3]");
-        assertEq(_decodedInstallationParams.mintSettings.amounts.length, 4, "Incorrect amounts.length");
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers.length,
+            4,
+            "Incorrect receivers.length"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers[0],
+            address(0x1111),
+            "Incorrect receivers[0]"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers[1],
+            address(0x2222),
+            "Incorrect receivers[1]"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers[2],
+            address(0x3333),
+            "Incorrect receivers[2]"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.receivers[3],
+            address(0x4444),
+            "Incorrect receivers[3]"
+        );
+        assertEq(
+            _decodedInstallationParams.mintSettings.amounts.length, 4, "Incorrect amounts.length"
+        );
         assertEq(_decodedInstallationParams.mintSettings.amounts[0], 1000, "Incorrect amounts[0]");
         assertEq(_decodedInstallationParams.mintSettings.amounts[1], 2000, "Incorrect amounts[1]");
         assertEq(_decodedInstallationParams.mintSettings.amounts[2], 3000, "Incorrect amounts[2]");
@@ -416,12 +503,26 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
 
         // Taiko contracts
         assertEq(address(_decodedInstallationParams.taikoL1), address(0xbbbb), "Incorrect taikoL1");
-        assertEq(address(_decodedInstallationParams.taikoBridge), address(0xcccc), "Incorrect taikoBridge");
+        assertEq(
+            address(_decodedInstallationParams.taikoBridge),
+            address(0xcccc),
+            "Incorrect taikoBridge"
+        );
 
         // Proposal
-        assertEq(_decodedInstallationParams.stdProposalMinDuration, 9 days, "Incorrect stdProposalMinDuration");
-        assertEq(_decodedInstallationParams.stdProposer, address(0x6666), "Incorrect standard proposer");
-        assertEq(_decodedInstallationParams.emergencyProposer, address(0x8888), "Incorrect emergency proposer");
+        assertEq(
+            _decodedInstallationParams.stdProposalMinDuration,
+            9 days,
+            "Incorrect stdProposalMinDuration"
+        );
+        assertEq(
+            _decodedInstallationParams.stdProposer, address(0x6666), "Incorrect standard proposer"
+        );
+        assertEq(
+            _decodedInstallationParams.emergencyProposer,
+            address(0x8888),
+            "Incorrect emergency proposer"
+        );
     }
 
     function test_PrepareInstallationReturnsTheProperPermissions_Default() public {
@@ -471,7 +572,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_preparedSetupData.permissions[1].where, _plugin);
         assertEq(_preparedSetupData.permissions[1].who, address(dao));
         assertEq(_preparedSetupData.permissions[1].condition, address(0));
-        assertEq(_preparedSetupData.permissions[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION"));
+        assertEq(
+            _preparedSetupData.permissions[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION")
+        );
         // 3
         assertEq(
             uint256(_preparedSetupData.permissions[2].operation),
@@ -516,9 +619,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             skipL2: false
         });
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(governanceWrappedERC20Base),
-            name: "",
-            symbol: ""
+            addr: address(governanceWrappedERC20Base), name: "", symbol: ""
         });
         stdProposer = address(0x3456);
         emergencyProposer = address(0x7890);
@@ -569,7 +670,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_preparedSetupData.permissions[1].where, _plugin);
         assertEq(_preparedSetupData.permissions[1].who, address(dao));
         assertEq(_preparedSetupData.permissions[1].condition, address(0));
-        assertEq(_preparedSetupData.permissions[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION"));
+        assertEq(
+            _preparedSetupData.permissions[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION")
+        );
         // 3
         assertEq(
             uint256(_preparedSetupData.permissions[2].operation),
@@ -614,9 +717,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             skipL2: false
         });
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(0x0),
-            name: "Wrapped Super New Token",
-            symbol: "wSNTK"
+            addr: address(0x0), name: "Wrapped Super New Token", symbol: "wSNTK"
         });
         address[] memory receivers = new address[](2);
         receivers[0] = address(0x1234);
@@ -624,7 +725,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         uint256[] memory amounts = new uint256[](2);
         amounts[0] = 2000;
         amounts[1] = 5000;
-        mintSettings = GovernanceERC20.MintSettings({receivers: receivers, amounts: amounts});
+        mintSettings = GovernanceERC20.MintSettings({ receivers: receivers, amounts: amounts });
         stdProposer = address(0x3456);
         emergencyProposer = address(0x7890);
 
@@ -674,7 +775,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_preparedSetupData.permissions[1].where, _plugin);
         assertEq(_preparedSetupData.permissions[1].who, address(dao));
         assertEq(_preparedSetupData.permissions[1].condition, address(0));
-        assertEq(_preparedSetupData.permissions[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION"));
+        assertEq(
+            _preparedSetupData.permissions[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION")
+        );
         // 3
         assertEq(
             uint256(_preparedSetupData.permissions[2].operation),
@@ -720,9 +823,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
 
     function test_PrepareInstallationWithNonContractTokenReverts() public {
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(1234),
-            name: "Non-contract address",
-            symbol: "abc"
+            addr: address(1234), name: "Non-contract address", symbol: "abc"
         });
         bytes memory installationParams = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
@@ -739,16 +840,16 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         );
 
         vm.expectRevert(
-            abi.encodeWithSelector(OptimisticTokenVotingPluginSetup.TokenNotContract.selector, address(1234))
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPluginSetup.TokenNotContract.selector, address(1234)
+            )
         );
         pluginSetup.prepareInstallation(address(dao), installationParams);
     }
 
     function test_PrepareInstallationWithNonErc20TokenReverts() public {
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(dao),
-            name: "Non-ERC20 address",
-            symbol: "abc"
+            addr: address(dao), name: "Non-ERC20 address", symbol: "abc"
         });
         bytes memory installationParams = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
@@ -764,7 +865,11 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             )
         );
 
-        vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPluginSetup.TokenNotERC20.selector, address(dao)));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPluginSetup.TokenNotERC20.selector, address(dao)
+            )
+        );
         pluginSetup.prepareInstallation(address(dao), installationParams);
     }
 
@@ -785,8 +890,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         (address _dummyPlugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) =
             pluginSetup.prepareInstallation(address(dao), installationParams);
 
-        OptimisticTokenVotingPluginSetup.SetupPayload memory _payload =
-            IPluginSetup.SetupPayload({plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""});
+        OptimisticTokenVotingPluginSetup.SetupPayload memory _payload = IPluginSetup.SetupPayload({
+            plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""
+        });
 
         // Check uninstall
         PermissionLib.MultiTargetPermission[] memory _permissionChanges =
@@ -795,15 +901,22 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_permissionChanges.length, 4, "Incorrect permission changes length");
         // 1
         assertEq(
-            uint256(_permissionChanges[0].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[0].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[0].where, _dummyPlugin);
         assertEq(_permissionChanges[0].who, address(dao));
         assertEq(_permissionChanges[0].condition, address(0));
-        assertEq(_permissionChanges[0].permissionId, keccak256("UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION"));
+        assertEq(
+            _permissionChanges[0].permissionId,
+            keccak256("UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION")
+        );
         // 2
         assertEq(
-            uint256(_permissionChanges[1].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[1].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[1].where, _dummyPlugin);
         assertEq(_permissionChanges[1].who, address(dao));
@@ -811,7 +924,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_permissionChanges[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION"));
         // 3
         assertEq(
-            uint256(_permissionChanges[2].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[2].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[2].where, address(dao));
         assertEq(_permissionChanges[2].who, _dummyPlugin);
@@ -819,18 +934,23 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_permissionChanges[2].permissionId, keccak256("EXECUTE_PERMISSION"));
         // minting 1
         assertEq(
-            uint256(_permissionChanges[3].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[3].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[3].where, address(governanceERC20Base), "Incorrect where");
         assertEq(_permissionChanges[3].who, address(dao), "Incorrect who");
         assertEq(_permissionChanges[3].condition, address(0), "Incorrect condition");
-        assertEq(_permissionChanges[3].permissionId, keccak256("MINT_PERMISSION"), "Incorrect permission");
+        assertEq(
+            _permissionChanges[3].permissionId, keccak256("MINT_PERMISSION"), "Incorrect permission"
+        );
     }
 
     function test_PrepareUninstallationReturnsTheProperPermissions_2() public {
         // Prepare a dummy install
-        tokenSettings =
-            OptimisticTokenVotingPluginSetup.TokenSettings({addr: address(0x0), name: "Dummy Token", symbol: "DTK"});
+        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
+            addr: address(0x0), name: "Dummy Token", symbol: "DTK"
+        });
         bytes memory installationParams = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
                 votingSettings,
@@ -846,8 +966,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         (address _dummyPlugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) =
             pluginSetup.prepareInstallation(address(dao), installationParams);
 
-        OptimisticTokenVotingPluginSetup.SetupPayload memory _payload =
-            IPluginSetup.SetupPayload({plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""});
+        OptimisticTokenVotingPluginSetup.SetupPayload memory _payload = IPluginSetup.SetupPayload({
+            plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""
+        });
 
         // Check uninstall
         PermissionLib.MultiTargetPermission[] memory _permissionChanges =
@@ -856,15 +977,22 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_permissionChanges.length, 4, "Incorrect permission changes length");
         // 1
         assertEq(
-            uint256(_permissionChanges[0].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[0].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[0].where, _dummyPlugin);
         assertEq(_permissionChanges[0].who, address(dao));
         assertEq(_permissionChanges[0].condition, address(0));
-        assertEq(_permissionChanges[0].permissionId, keccak256("UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION"));
+        assertEq(
+            _permissionChanges[0].permissionId,
+            keccak256("UPDATE_OPTIMISTIC_GOVERNANCE_SETTINGS_PERMISSION")
+        );
         // 2
         assertEq(
-            uint256(_permissionChanges[1].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[1].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[1].where, _dummyPlugin);
         assertEq(_permissionChanges[1].who, address(dao));
@@ -872,7 +1000,9 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_permissionChanges[1].permissionId, keccak256("UPGRADE_PLUGIN_PERMISSION"));
         // 3
         assertEq(
-            uint256(_permissionChanges[2].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[2].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[2].where, address(dao));
         assertEq(_permissionChanges[2].who, _dummyPlugin);
@@ -880,12 +1010,16 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_permissionChanges[2].permissionId, keccak256("EXECUTE_PERMISSION"));
         // minting 1
         assertEq(
-            uint256(_permissionChanges[3].operation), uint256(PermissionLib.Operation.Revoke), "Incorrect operation"
+            uint256(_permissionChanges[3].operation),
+            uint256(PermissionLib.Operation.Revoke),
+            "Incorrect operation"
         );
         assertEq(_permissionChanges[3].where, _preparedSetupData.helpers[0], "Incorrect where");
         assertEq(_permissionChanges[3].who, address(dao), "Incorrect who");
         assertEq(_permissionChanges[3].condition, address(0), "Incorrect condition");
-        assertEq(_permissionChanges[3].permissionId, keccak256("MINT_PERMISSION"), "Incorrect permission");
+        assertEq(
+            _permissionChanges[3].permissionId, keccak256("MINT_PERMISSION"), "Incorrect permission"
+        );
     }
 
     function test_PrepareUninstallationRevertsWithWrongHelpersLength() public {
@@ -908,10 +1042,15 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
             pluginSetup.prepareInstallation(address(dao), installationParams);
 
         _preparedSetupData.helpers = new address[](0);
-        OptimisticTokenVotingPluginSetup.SetupPayload memory _payload =
-            IPluginSetup.SetupPayload({plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""});
+        OptimisticTokenVotingPluginSetup.SetupPayload memory _payload = IPluginSetup.SetupPayload({
+            plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""
+        });
 
-        vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPluginSetup.WrongHelpersArrayLength.selector, 0));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPluginSetup.WrongHelpersArrayLength.selector, 0
+            )
+        );
         pluginSetup.prepareUninstallation(address(dao), _payload);
 
         // 2
@@ -929,26 +1068,33 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
                 emergencyProposer
             )
         );
-        (_dummyPlugin, _preparedSetupData) = pluginSetup.prepareInstallation(address(dao), installationParams);
+        (_dummyPlugin, _preparedSetupData) =
+            pluginSetup.prepareInstallation(address(dao), installationParams);
 
         _preparedSetupData.helpers = new address[](2);
-        _payload =
-            IPluginSetup.SetupPayload({plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""});
+        _payload = IPluginSetup.SetupPayload({
+            plugin: _dummyPlugin, currentHelpers: _preparedSetupData.helpers, data: hex""
+        });
 
-        vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPluginSetup.WrongHelpersArrayLength.selector, 2));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPluginSetup.WrongHelpersArrayLength.selector, 2
+            )
+        );
         pluginSetup.prepareUninstallation(address(dao), _payload);
     }
 
     function test_CreatesANewERC20Token() public {
         // new Token
-        tokenSettings =
-            OptimisticTokenVotingPluginSetup.TokenSettings({addr: address(0x0), name: "New Token", symbol: "NTK"});
+        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
+            addr: address(0x0), name: "New Token", symbol: "NTK"
+        });
 
         address[] memory receivers = new address[](1);
         receivers[0] = address(0x1234);
         uint256[] memory amounts = new uint256[](1);
         amounts[0] = 100;
-        mintSettings = GovernanceERC20.MintSettings({receivers: receivers, amounts: amounts});
+        mintSettings = GovernanceERC20.MintSettings({ receivers: receivers, amounts: amounts });
         bytes memory installationParams = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
                 votingSettings,
@@ -983,9 +1129,7 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_originalToken.balanceOf(address(0x5678)), 200);
 
         tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
-            addr: address(_originalToken),
-            name: "Wrapped Mock Token",
-            symbol: "wMTK"
+            addr: address(_originalToken), name: "Wrapped Mock Token", symbol: "wMTK"
         });
         bytes memory installationParams = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
@@ -1031,16 +1175,18 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         uint256[] memory amounts = new uint256[](2);
         amounts[0] = 100;
         amounts[1] = 200;
-        mintSettings = GovernanceERC20.MintSettings({receivers: receivers, amounts: amounts});
+        mintSettings = GovernanceERC20.MintSettings({ receivers: receivers, amounts: amounts });
         GovernanceERC20 _token = GovernanceERC20(
-            payable(
-                createProxyAndCall(
+            payable(createProxyAndCall(
                     address(governanceERC20Base),
-                    abi.encodeCall(GovernanceERC20.initialize, (IDAO(dao), "My Token", "MTK", mintSettings))
-                )
-            )
+                    abi.encodeCall(
+                        GovernanceERC20.initialize, (IDAO(dao), "My Token", "MTK", mintSettings)
+                    )
+                ))
         );
-        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({addr: address(_token), name: "", symbol: ""});
+        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
+            addr: address(_token), name: "", symbol: ""
+        });
         bytes memory installationParams = pluginSetup.encodeInstallationParams(
             OptimisticTokenVotingPluginSetup.InstallationParameters(
                 votingSettings,
@@ -1070,8 +1216,12 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         _duration = uint64(bound(_duration, 0, 3650 days));
         // As on the live DAO: only the condition sets a minimum
         (votingSettings.minDuration, votingSettings.skipL2) = (0, true);
-        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({addr: address(0), name: "T", symbol: "T"});
-        mintSettings = GovernanceERC20.MintSettings({receivers: new address[](1), amounts: new uint256[](1)});
+        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
+            addr: address(0), name: "T", symbol: "T"
+        });
+        mintSettings = GovernanceERC20.MintSettings({
+            receivers: new address[](1), amounts: new uint256[](1)
+        });
         (mintSettings.receivers[0], mintSettings.amounts[0]) = (alice, 1 ether);
         (address _plugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) = pluginSetup.prepareInstallation(
             address(dao),
@@ -1100,7 +1250,11 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         if (_duration < stdProposalMinDuration) {
             vm.expectRevert(
                 abi.encodeWithSelector(
-                    DaoUnauthorized.selector, address(dao), _plugin, stdProposer, keccak256("PROPOSER_PERMISSION")
+                    DaoUnauthorized.selector,
+                    address(dao),
+                    _plugin,
+                    stdProposer,
+                    keccak256("PROPOSER_PERMISSION")
                 )
             );
         }
@@ -1112,7 +1266,11 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         vm.prank(alice);
         vm.expectRevert(
             abi.encodeWithSelector(
-                DaoUnauthorized.selector, address(dao), _plugin, alice, keccak256("PROPOSER_PERMISSION")
+                DaoUnauthorized.selector,
+                address(dao),
+                _plugin,
+                alice,
+                keccak256("PROPOSER_PERMISSION")
             )
         );
         plugin.createProposal("", actions, 0, stdProposalMinDuration);

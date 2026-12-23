@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Test} from "forge-std/Test.sol";
-import {VmState} from "../base/PqCouncilTest.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {Multisig} from "../../src/Multisig.sol";
-import {EmergencyMultisig} from "../../src/EmergencyMultisig.sol";
-import {OptimisticTokenVotingPlugin} from "../../src/OptimisticTokenVotingPlugin.sol";
-import {SignerList} from "../../src/SignerList.sol";
-import {EncryptionRegistry} from "../../src/EncryptionRegistry.sol";
-import {EncryptionRegistryV2} from "../../src/EncryptionRegistryV2.sol";
-import {PqaiUpgradeScript} from "../../script/PqaiUpgrade.s.sol";
-import {StandardProposalCondition} from "../../src/conditions/StandardProposalCondition.sol";
+import { PqaiUpgradeScript } from "../../script/PqaiUpgrade.s.sol";
+import { EmergencyMultisig } from "../../src/EmergencyMultisig.sol";
+import { EncryptionRegistry } from "../../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../../src/EncryptionRegistryV2.sol";
+import { Multisig } from "../../src/Multisig.sol";
+import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlugin.sol";
+import { SignerList } from "../../src/SignerList.sol";
+import { StandardProposalCondition } from "../../src/conditions/StandardProposalCondition.sol";
+import { VmState } from "../base/PqCouncilTest.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { Test } from "forge-std/Test.sol";
 
 interface ISafeOwners {
     function getOwners() external view returns (address[] memory);
@@ -30,7 +30,10 @@ interface ISafeOwners {
         address gasToken,
         address refundReceiver,
         uint256 nonce
-    ) external view returns (bytes32);
+    )
+        external
+        view
+        returns (bytes32);
     function execTransaction(
         address to,
         uint256 value,
@@ -42,7 +45,10 @@ interface ISafeOwners {
         address gasToken,
         address payable refundReceiver,
         bytes memory signatures
-    ) external payable returns (bool);
+    )
+        external
+        payable
+        returns (bool);
 }
 
 /// @notice Runs the DAO proposals of the upgrade on the live contracts, with the live settings and people. Skipped unless it runs with --fork-url <mainnet>: see `make test-fork`.
@@ -51,7 +57,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
 
     DAO constant dao = DAO(payable(0x9CDf589C941ee81D75F34d3755671d614f7cf261));
     Multisig constant multisig = Multisig(0xD7dA1C25E915438720692bC55eb3a7170cA90321);
-    EmergencyMultisig constant emergencyMultisig = EmergencyMultisig(0x2AffADEb2ef5e1F2a7F58964ee191F1e88317ECd);
+    EmergencyMultisig constant emergencyMultisig =
+        EmergencyMultisig(0x2AffADEb2ef5e1F2a7F58964ee191F1e88317ECd);
     OptimisticTokenVotingPlugin constant optimistic =
         OptimisticTokenVotingPlugin(0x989E348275b659d36f8751ea1c10D146211650BE);
     SignerList constant signerList = SignerList(0x0F95E6968EC1B28c794CF1aD99609431de5179c2);
@@ -72,7 +79,11 @@ contract PqaiUpgradeMainnetForkTest is Test {
         for (uint256 i; i < members.length; i++) {
             voters.push(v1.getAppointedAgent(members[i]));
         }
-        assertEq(members.length, signerList.addresslistLength(), "Every member must have registered a key");
+        assertEq(
+            members.length,
+            signerList.addresslistLength(),
+            "Every member must have registered a key"
+        );
         (v2, condition) = new PqaiUpgradeScript().deploy();
     }
 
@@ -86,7 +97,9 @@ contract PqaiUpgradeMainnetForkTest is Test {
 
         // The next one passes under the condition
         IDAO.Action[] memory next = new IDAO.Action[](1);
-        next[0] = IDAO.Action(address(dao), 0, abi.encodeCall(dao.grant, (address(1), address(2), "NEXT")));
+        next[0] = IDAO.Action(
+            address(dao), 0, abi.encodeCall(dao.grant, (address(1), address(2), "NEXT"))
+        );
         vm.roll(block.number + 1);
         optimistic.execute(_passStandard(next));
         assertTrue(dao.hasPermission(address(1), address(2), "NEXT", ""));
@@ -110,7 +123,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
 
     /// @notice Today the condition is there but not in force. After proposal 1, it is.
     function test_Proposal1_EnforcesTheMinimumDuration() public {
-        bytes memory short = abi.encodeCall(optimistic.createProposal, ("", new IDAO.Action[](0), 0, 1 hours));
+        bytes memory short =
+            abi.encodeCall(optimistic.createProposal, ("", new IDAO.Action[](0), 0, 1 hours));
         vm.startPrank(address(multisig));
         (bool ok,) = address(optimistic).call(short);
         assertTrue(ok, "Mainnet accepts one hour today");
@@ -120,8 +134,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
         vm.startPrank(address(multisig));
         (ok,) = address(optimistic).call(short);
         assertFalse(ok);
-        (ok,) =
-            address(optimistic).call(abi.encodeCall(optimistic.createProposal, ("", new IDAO.Action[](0), 0, 10 days)));
+        (ok,) = address(optimistic)
+            .call(abi.encodeCall(optimistic.createProposal, ("", new IDAO.Action[](0), 0, 10 days)));
         assertTrue(ok);
         vm.stopPrank();
         assertTrue(dao.hasPermission(address(optimistic), address(emergencyMultisig), PROPOSER, ""));
@@ -136,7 +150,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
         }
         uint64 until = uint64(block.timestamp + 180 days);
         IDAO.Action[] memory actions = new IDAO.Action[](1);
-        actions[0] = IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, members)));
+        actions[0] =
+            IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, members)));
 
         // Too early: the script does not make the proposal, and the action reverts
         PqaiUpgradeScript script = new PqaiUpgradeScript();
@@ -225,9 +240,13 @@ contract PqaiUpgradeMainnetForkTest is Test {
             (removed[i], members[i], voters[i]) = (members[i], added[i], added[i]);
         }
         IDAO.Action[] memory actions = new IDAO.Action[](3);
-        actions[0] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (added)));
-        actions[1] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.removeSigners, (removed)));
-        actions[2] = IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, members)));
+        actions[0] =
+            IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (added)));
+        actions[1] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.removeSigners, (removed))
+        );
+        actions[2] =
+            IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, members)));
         uint256 snap = vmState.snapshotState();
         (voters[0], voters[1]) = (_oldVoter(removed[0]), _oldVoter(removed[1]));
 
@@ -266,15 +285,21 @@ contract PqaiUpgradeMainnetForkTest is Test {
         (address agentA, address agentB, address left) = (voters[a], voters[b], members[b]);
 
         IDAO.Action[] memory actions = new IDAO.Action[](2);
-        actions[0] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(agentA))));
-        actions[1] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_list(left))));
+        actions[0] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(agentA)))
+        );
+        actions[1] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_list(left)))
+        );
         _passEmergency(actions);
         vm.roll(block.number + 1);
         assertEq(v2.registeredAppointerOf(agentB), left, "Nothing has told the registry yet");
         (voters[a], members[b], voters[b]) = (members[a], agentA, agentA);
 
         actions = new IDAO.Action[](1);
-        actions[0] = IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(left))));
+        actions[0] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(left)))
+        );
         _passEmergency(actions);
         vm.roll(block.number + 1);
         assertEq(v2.registeredAppointerOf(agentA), address(0));
@@ -285,7 +310,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
         for (uint256 i; i < members.length; i++) {
             assertTrue(signerList.isListed(members[i]));
             assertTrue(multisig.canApprove(id, voters[i]));
-            (address owner,) = signerList.resolveEncryptionAccountAtBlock(voters[i], block.number - 1);
+            (address owner,) =
+                signerList.resolveEncryptionAccountAtBlock(voters[i], block.number - 1);
             assertEq(owner, members[i]);
         }
         assertFalse(multisig.canApprove(id, agentB));
@@ -308,7 +334,9 @@ contract PqaiUpgradeMainnetForkTest is Test {
             _migrate(voters[i]);
             if (members[i] != voters[i]) _migrateSafe(members[i]);
         }
-        _passEmergency(new PqaiUpgradeScript().proposal2(v2, uint64(block.timestamp + 180 days), members));
+        _passEmergency(
+            new PqaiUpgradeScript().proposal2(v2, uint64(block.timestamp + 180 days), members)
+        );
         uint256[5] memory required = _measureVotes(id);
         for (uint256 i; i < members.length; i++) {
             emit log_named_address("member", members[i]);
@@ -340,7 +368,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
     }
 
     function _cool() internal {
-        address[5] memory list = [address(multisig), address(signerList), address(v1), address(v2), address(dao)];
+        address[5] memory list =
+            [address(multisig), address(signerList), address(v1), address(v2), address(dao)];
         for (uint256 i; i < 5; i++) {
             vmState.cool(list[i]);
             vmState.cool(members[i]);
@@ -364,7 +393,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
             (, bytes32 oldKey) = v1.accounts(members[i]);
             assertEq(key, oldKey);
             assertTrue(signerList.isListedOrAppointedByListed(voters[i]));
-            (address owner, address agent) = signerList.resolveEncryptionAccountAtBlock(voters[i], block.number - 1);
+            (address owner, address agent) =
+                signerList.resolveEncryptionAccountAtBlock(voters[i], block.number - 1);
             assertEq(owner, members[i]);
             assertEq(agent, voters[i]);
         }
@@ -385,7 +415,9 @@ contract PqaiUpgradeMainnetForkTest is Test {
     /// @dev Migrates as many owners as the threshold asks for, and has them confirm. The owner that is a Safe is left out.
     function _execSafe(address _safe, address _to, bytes memory _data) internal {
         ISafeOwners safe = ISafeOwners(_safe);
-        bytes32 hash = safe.getTransactionHash(_to, 0, _data, 0, 0, 0, 0, address(0), address(0), safe.nonce());
+        bytes32 hash = safe.getTransactionHash(
+            _to, 0, _data, 0, 0, 0, 0, address(0), address(0), safe.nonce()
+        );
         address[] memory owners = safe.getOwners();
         address last;
         bytes memory signatures;
@@ -393,7 +425,9 @@ contract PqaiUpgradeMainnetForkTest is Test {
             // The Safe wants the owners in ascending order
             address next = address(type(uint160).max);
             for (uint256 i; i < owners.length; i++) {
-                if (owners[i] > last && owners[i] < next && owners[i].code.length < 2) next = owners[i];
+                if (owners[i] > last && owners[i] < next && owners[i].code.length < 2) {
+                    next = owners[i];
+                }
             }
             _migrate(next);
             vm.prank(next);
@@ -419,7 +453,11 @@ contract PqaiUpgradeMainnetForkTest is Test {
         (,, uint32 duration,,) = multisig.multisigSettings();
         pid = uint256(block.timestamp) << 128 | (block.timestamp + duration) << 64 | index;
         vm.warp(block.timestamp + duration + 7 days - 1);
-        vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, pid));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, pid
+            )
+        );
         optimistic.execute(pid);
         vm.warp(block.timestamp + 1);
         vm.roll(block.number + 1);
@@ -428,7 +466,11 @@ contract PqaiUpgradeMainnetForkTest is Test {
     function _approveEmergency(IDAO.Action[] memory _actions) internal returns (uint256 id) {
         vm.prank(voters[0]);
         id = emergencyMultisig.createProposal(
-            "ipfs://payload", keccak256("ipfs://"), keccak256(abi.encode(_actions)), optimistic, true
+            "ipfs://payload",
+            keccak256("ipfs://"),
+            keccak256(abi.encode(_actions)),
+            optimistic,
+            true
         );
         for (uint256 i = 1; i < 4; i++) {
             vm.prank(voters[i]);

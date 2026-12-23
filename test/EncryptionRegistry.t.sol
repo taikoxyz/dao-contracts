@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {Addresslist} from "@aragon/osx/plugins/utils/Addresslist.sol";
-import {EncryptionRegistry, IEncryptionRegistry} from "../src/EncryptionRegistry.sol";
-import {SignerList} from "../src/SignerList.sol";
-import {DaoBuilder} from "./helpers/DaoBuilder.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {Multisig} from "../src/Multisig.sol";
-import {Address} from "@openzeppelin/contracts/utils/Address.sol";
+import { EncryptionRegistry, IEncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { Multisig } from "../src/Multisig.sol";
+import { SignerList } from "../src/SignerList.sol";
 import {
     SignerList,
     UPDATE_SIGNER_LIST_PERMISSION_ID,
     UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../src/SignerList.sol";
+import { AragonTest } from "./base/AragonTest.sol";
+import { DaoBuilder } from "./helpers/DaoBuilder.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
+import { Address } from "@openzeppelin/contracts/utils/Address.sol";
 
 contract EncryptionRegistryTest is AragonTest {
     EncryptionRegistry registry;
@@ -27,9 +27,8 @@ contract EncryptionRegistryTest is AragonTest {
 
     function setUp() public virtual {
         builder = new DaoBuilder();
-        (dao,, multisig,,,, registry,) = builder.withMultisigMember(alice).withMultisigMember(bob).withMultisigMember(
-            carol
-        ).withMultisigMember(david).build();
+        (dao,, multisig,,,, registry,) = builder.withMultisigMember(alice).withMultisigMember(bob)
+            .withMultisigMember(carol).withMultisigMember(david).build();
     }
 
     function test_ShouldAppointWallets() public {
@@ -164,7 +163,9 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(alice);
         registry.appointAgent(appointedAgent);
         vm.startPrank(appointedAgent);
-        registry.setPublicKey(alice, 0x1234000000000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            alice, 0x1234000000000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -174,7 +175,9 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(bob);
         registry.appointAgent(address(uint160(appointedAgent) + 10));
         vm.startPrank(address(uint160(appointedAgent) + 10));
-        registry.setPublicKey(bob, 0x0000567800000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            bob, 0x0000567800000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -187,7 +190,9 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(carol);
         registry.appointAgent(address(uint160(appointedAgent) + 20));
         vm.startPrank(address(uint160(appointedAgent) + 20));
-        registry.setPublicKey(carol, 0x0000000090ab0000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            carol, 0x0000000090ab0000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -203,7 +208,9 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(david);
         registry.appointAgent(address(uint160(appointedAgent) + 30));
         vm.startPrank(address(uint160(appointedAgent) + 30));
-        registry.setPublicKey(david, 0x000000000000cdef000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            david, 0x000000000000cdef000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -417,7 +424,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         vm.startPrank(ad1);
-        registry.setPublicKey(alice, hex"cdeef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            alice, hex"cdeef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         vm.startPrank(alice);
@@ -425,7 +434,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         vm.startPrank(ad2);
-        registry.setPublicKey(alice, hex"00eef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            alice, hex"00eef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         vm.startPrank(alice);
@@ -433,7 +444,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         vm.startPrank(ad3);
-        registry.setPublicKey(alice, hex"0000f70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            alice, hex"0000f70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         // Appoint self back
@@ -442,7 +455,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         // Set own public key
-        registry.setOwnPublicKey(hex"1deef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setOwnPublicKey(
+            hex"1deef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         // Appoint + define pubKey's (2)
@@ -450,7 +465,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         vm.startPrank(ad1);
-        registry.setPublicKey(alice, hex"cdeef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            alice, hex"cdeef70d62f3a538739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 1, "Incorrect count");
 
         // Appoint self back
@@ -471,7 +488,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         vm.startPrank(ad1);
-        registry.setPublicKey(bob, hex"cdeef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            bob, hex"cdeef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         vm.startPrank(bob);
@@ -479,7 +498,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         vm.startPrank(ad2);
-        registry.setPublicKey(bob, hex"00eef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            bob, hex"00eef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         vm.startPrank(bob);
@@ -487,7 +508,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         vm.startPrank(ad3);
-        registry.setPublicKey(bob, hex"0000f70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            bob, hex"0000f70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         // Appoint self back
@@ -496,7 +519,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         // Set own public key
-        registry.setOwnPublicKey(hex"1deef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setOwnPublicKey(
+            hex"1deef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         // Appoint + define pubKey's (2)
@@ -504,7 +529,9 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
 
         vm.startPrank(ad1);
-        registry.setPublicKey(bob, hex"cdeef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152");
+        registry.setPublicKey(
+            bob, hex"cdeef70d00000038739fb51629eeca7d7cd4852b26a5b469f16af187fdbc7152"
+        );
         assertEq(registry.getRegisteredAccounts().length, 2, "Incorrect count");
     }
 
@@ -580,7 +607,9 @@ contract EncryptionRegistryTest is AragonTest {
         // Appoint self
         registry.appointAgent(appointedAgent);
         vm.startPrank(appointedAgent);
-        registry.setPublicKey(alice, 0x1234000000000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            alice, 0x1234000000000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -596,7 +625,9 @@ contract EncryptionRegistryTest is AragonTest {
         registry.setOwnPublicKey(0x0000567800000000000000000000000000000000000000000000000000000000);
         vm.startPrank(address(uint160(appointedAgent) + 10));
         vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustBeListed.selector));
-        registry.setPublicKey(bob, 0x1234000000000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            bob, 0x1234000000000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -613,7 +644,9 @@ contract EncryptionRegistryTest is AragonTest {
         registry.setOwnPublicKey(0x0000567800000000000000000000000000000000000000000000000000000000);
         vm.startPrank(address(uint160(appointedAgent) + 20));
         vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustBeListed.selector));
-        registry.setPublicKey(carol, 0x1234000000000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            carol, 0x1234000000000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -633,7 +666,9 @@ contract EncryptionRegistryTest is AragonTest {
         registry.setOwnPublicKey(0x0000567800000000000000000000000000000000000000000000000000000000);
         vm.startPrank(address(uint160(appointedAgent) + 30));
         vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustBeListed.selector));
-        registry.setPublicKey(david, 0x1234000000000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            david, 0x1234000000000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -659,7 +694,9 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(alice);
 
         vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustBeAppointed.selector));
-        registry.setPublicKey(alice, 0x0000567800000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            alice, 0x0000567800000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, address(0));
@@ -669,7 +706,9 @@ contract EncryptionRegistryTest is AragonTest {
 
         // Appointed
         vm.startPrank(appointedAgent);
-        registry.setPublicKey(alice, 0x0000567800000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            alice, 0x0000567800000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(alice);
         assertEq(addrValue, appointedAgent);
@@ -679,7 +718,9 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(bob);
 
         vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustBeAppointed.selector));
-        registry.setPublicKey(bob, 0x0000567800000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            bob, 0x0000567800000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(bob);
         assertEq(addrValue, address(0));
@@ -689,14 +730,18 @@ contract EncryptionRegistryTest is AragonTest {
 
         // Appointed
         vm.startPrank(address(uint160(appointedAgent) + 10));
-        registry.setPublicKey(bob, 0x0000567800000000000000000000000000000000000000000000000000000000);
+        registry.setPublicKey(
+            bob, 0x0000567800000000000000000000000000000000000000000000000000000000
+        );
 
         (addrValue, bytesValue) = registry.accounts(bob);
         assertEq(addrValue, address(uint160(appointedAgent) + 10));
         assertEq(bytesValue, 0x0000567800000000000000000000000000000000000000000000000000000000);
     }
 
-    function testFuzz_ShouldRevertOnSetOwnPublicKeyIfOwnerIsAppointing(address appointedAgent) public {
+    function testFuzz_ShouldRevertOnSetOwnPublicKeyIfOwnerIsAppointing(address appointedAgent)
+        public
+    {
         if (skipAppointedWallet(appointedAgent)) return;
 
         address addrValue;
@@ -705,7 +750,9 @@ contract EncryptionRegistryTest is AragonTest {
         // Alice
         vm.startPrank(alice);
         registry.appointAgent(appointedAgent);
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustResetAppointedAgent.selector));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistry.MustResetAppointedAgent.selector)
+        );
         registry.setOwnPublicKey(0x0000567800000000000000000000000000000000000000000000000000000000);
 
         (addrValue, bytesValue) = registry.accounts(alice);
@@ -723,7 +770,9 @@ contract EncryptionRegistryTest is AragonTest {
         // Bob
         vm.startPrank(bob);
         registry.appointAgent(appointedAgent);
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistry.MustResetAppointedAgent.selector));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistry.MustResetAppointedAgent.selector)
+        );
         registry.setOwnPublicKey(0x1234000000000000000000000000000000000000000000000000000000000000);
 
         (addrValue, bytesValue) = registry.accounts(bob);
@@ -928,9 +977,8 @@ contract EncryptionRegistryTest is AragonTest {
 
     function test_ShouldRemoveUnusedAddresses() public {
         SignerList signerList;
-        (dao,,,,, signerList, registry,) = new DaoBuilder().withMultisigMember(alice).withMultisigMember(bob).withMultisigMember(
-            carol
-        ).withMultisigMember(david).build();
+        (dao,,,,, signerList, registry,) = new DaoBuilder().withMultisigMember(alice)
+            .withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david).build();
 
         vm.startPrank(alice);
         dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
@@ -959,7 +1007,7 @@ contract EncryptionRegistryTest is AragonTest {
         vm.startPrank(address(0x2345));
         registry.setOwnPublicKey(bytes32(uint256(6)));
 
-        vm.assertEq(registry.accountList(0), alice);                                                                                                                                                                                                    
+        vm.assertEq(registry.accountList(0), alice);
         vm.assertEq(registry.accountList(1), bob);
         vm.assertEq(registry.accountList(2), carol);
         vm.assertEq(registry.accountList(3), david);
@@ -990,32 +1038,38 @@ contract EncryptionRegistryTest is AragonTest {
 
     function skipAppointedWallet(address appointedAgent) internal view returns (bool) {
         // Avoid fuzz tests overflowing
-        if (appointedAgent >= address(uint160(0xFFFfFFfFfFFffFFfFFFffffFfFfFffFFfFFFFF00))) return true;
+        if (appointedAgent >= address(uint160(0xFFFfFFfFfFFffFFfFFFffffFfFfFffFFfFFFFF00))) {
+            return true;
+        }
 
         if (
-            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob || appointedAgent == carol
-                || appointedAgent == david || Address.isContract(appointedAgent)
+            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob
+                || appointedAgent == carol || appointedAgent == david
+                || Address.isContract(appointedAgent)
         ) return true;
 
         appointedAgent = address(uint160(appointedAgent) + 10);
 
         if (
-            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob || appointedAgent == carol
-                || appointedAgent == david || Address.isContract(appointedAgent)
+            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob
+                || appointedAgent == carol || appointedAgent == david
+                || Address.isContract(appointedAgent)
         ) return true;
 
         appointedAgent = address(uint160(appointedAgent) + 10);
 
         if (
-            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob || appointedAgent == carol
-                || appointedAgent == david || Address.isContract(appointedAgent)
+            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob
+                || appointedAgent == carol || appointedAgent == david
+                || Address.isContract(appointedAgent)
         ) return true;
 
         appointedAgent = address(uint160(appointedAgent) + 10);
 
         if (
-            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob || appointedAgent == carol
-                || appointedAgent == david || Address.isContract(appointedAgent)
+            appointedAgent == address(0) || appointedAgent == alice || appointedAgent == bob
+                || appointedAgent == carol || appointedAgent == david
+                || Address.isContract(appointedAgent)
         ) return true;
 
         return false;

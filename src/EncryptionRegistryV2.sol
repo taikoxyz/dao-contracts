@@ -2,13 +2,13 @@
 
 pragma solidity ^0.8.17;
 
-import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
-import {ERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
-import {EncryptionRegistry} from "./EncryptionRegistry.sol";
-import {SignerList} from "./SignerList.sol";
-import {ISignerList} from "./interfaces/ISignerList.sol";
-import {IEncryptionRegistry} from "./interfaces/IEncryptionRegistry.sol";
-import {IEncryptionRegistryV2} from "./interfaces/IEncryptionRegistryV2.sol";
+import { EncryptionRegistry } from "./EncryptionRegistry.sol";
+import { SignerList } from "./SignerList.sol";
+import { IEncryptionRegistry } from "./interfaces/IEncryptionRegistry.sol";
+import { IEncryptionRegistryV2 } from "./interfaces/IEncryptionRegistryV2.sol";
+import { ISignerList } from "./interfaces/ISignerList.sol";
+import { ERC165 } from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 /// @dev The part of a Safe that tells who controls it
 interface ISafe {
@@ -112,7 +112,10 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
             return; // done
         } else if (_previousAppointer != address(0) && signerList.isListed(_previousAppointer)) {
             revert AlreadyAppointed();
-        } else if (_newAgent != address(0) && block.timestamp < pqRequiredUntil && isEcdsaControlled(_newAgent)) {
+        } else if (
+            _newAgent != address(0) && block.timestamp < pqRequiredUntil
+                && isEcdsaControlled(_newAgent)
+        ) {
             // Whoever breaks the ECDSA key of the agent could set its post-quantum key, and vote. Also while the requirement is suspended, because the DAO's approval of the seat counts again when it resumes
             revert MustBePostQuantum(_newAgent);
         }
@@ -145,7 +148,13 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     /// @inheritdoc IEncryptionRegistryV2
-    function setPqPublicKey(address _accountOwner, bytes calldata _publicKey) external onlyInUse {
+    function setPqPublicKey(
+        address _accountOwner,
+        bytes calldata _publicKey
+    )
+        external
+        onlyInUse
+    {
         if (!signerList.isListed(_accountOwner)) {
             revert MustBeListed();
         } else if (msg.sender != _voterOf(_accountOwner)) {
@@ -205,7 +214,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
             // A member that is not ready is left out. Otherwise any of them could stop the proposal
             address _member = _members[i];
             if (pqApprovedRound[_member] == _round || !signerList.isListed(_member)) continue;
-            try this.isPqSeat{gas: SEAT_CHECK_GAS}(_member) returns (bool _ready) {
+            try this.isPqSeat{ gas: SEAT_CHECK_GAS }(_member) returns (bool _ready) {
                 if (!_ready) continue;
             } catch {
                 continue;
@@ -227,7 +236,10 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
             address _account = accountList[i];
             // A signer that comes back must not get its old agent back. SignerList.removeSigners() does not call this function, so what a signer has when it is added is from its previous time.
             // A new signer that registers within the same block may have to do it again
-            if (!signerList.isListed(_account) || !signerList.isListedAtBlock(_account, block.number - 1)) {
+            if (
+                !signerList.isListed(_account)
+                    || !signerList.isListedAtBlock(_account, block.number - 1)
+            ) {
                 _setAgent(_account, address(0));
                 // Swap it with the last element and remove it
                 accountList[i] = accountList[accountList.length - 1];
@@ -235,7 +247,9 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
                 continue;
             }
             // An agent that becomes a signer only votes for itself. Without this, the signer that appointed it could not vote
-            if (signerList.isListed(accounts[_account].appointedAgent)) _setAgent(_account, address(0));
+            if (signerList.isListed(accounts[_account].appointedAgent)) {
+                _setAgent(_account, address(0));
+            }
             unchecked {
                 i++;
             }
@@ -286,8 +300,8 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     /// @dev Must not call any account. The multisigs ask twice within an approval, first whether the agent can vote and then for whom. An account that answered each time in a different way could vote many times.
     function canVote(address _account) public view returns (bool) {
         if (!isPqRequired()) return true;
-        return
-            pqApprovedRound[_account] == pqRound && !_isEcdsaKeyAlive(_account) && !_isEcdsaKeyAlive(_voterOf(_account));
+        return pqApprovedRound[_account] == pqRound && !_isEcdsaKeyAlive(_account)
+            && !_isEcdsaKeyAlive(_voterOf(_account));
     }
 
     /// @inheritdoc IEncryptionRegistryV2
@@ -309,11 +323,19 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     /// @return Returns `true` if the interface is supported.
     function supportsInterface(bytes4 _interfaceId) public view virtual override returns (bool) {
         return _interfaceId == type(IEncryptionRegistry).interfaceId
-            || _interfaceId == type(IEncryptionRegistryV2).interfaceId || super.supportsInterface(_interfaceId);
+            || _interfaceId == type(IEncryptionRegistryV2).interfaceId
+            || super.supportsInterface(_interfaceId);
     }
 
     /// @dev Only for this contract to call itself with a limit of gas
-    function isOwnerEcdsaControlled(address _owner, uint256 _depth) external view returns (bool) {
+    function isOwnerEcdsaControlled(
+        address _owner,
+        uint256 _depth
+    )
+        external
+        view
+        returns (bool)
+    {
         return _isEcdsaControlled(_owner, _depth);
     }
 
@@ -325,7 +347,14 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     /// @dev A Safe is controlled by ECDSA keys if the owners that they control reach its threshold. Any other account with code is taken as post-quantum, because its signers cannot be known from here. This includes an EOA that retired its first key: the new one may be an ECDSA key too (EIP-8141), and it is not readable from another contract. People have to review the accounts of a seat before the DAO approves it, and the ones that its member appoints later.
-    function _isEcdsaControlled(address _account, uint256 _depth) internal view returns (bool) {
+    function _isEcdsaControlled(
+        address _account,
+        uint256 _depth
+    )
+        internal
+        view
+        returns (bool)
+    {
         if (_isEcdsaKeyAlive(_account)) return true;
 
         uint256 _threshold = _thresholdOf(_account);
@@ -340,11 +369,13 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         uint256 _controlled;
         for (uint256 i = 0; i < _owners.length; i++) {
             // An owner that cannot be checked counts as controlled
-            try this.isOwnerEcdsaControlled{gas: OWNER_CHECK_GAS}(address(uint160(_owners[i])), _depth - 1) returns (
+            try this.isOwnerEcdsaControlled{
+                gas: OWNER_CHECK_GAS
+            }(address(uint160(_owners[i])), _depth - 1) returns (
                 bool _yes
             ) {
                 if (!_yes) continue;
-            } catch {}
+            } catch { }
             _controlled++;
         }
         return _controlled >= _threshold;
@@ -362,12 +393,14 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
 
     /// @dev Zero if the account is not a Safe. Never reverts, whatever it answers: a wallet may accept any call and return nothing, or use up all the gas that it gets.
     function _thresholdOf(address _account) internal view returns (uint256) {
-        (bool _ok, bytes memory _data) = _account.staticcall{gas: SAFE_CALL_GAS}(abi.encodeCall(ISafe.getThreshold, ()));
+        (bool _ok, bytes memory _data) =
+            _account.staticcall{ gas: SAFE_CALL_GAS }(abi.encodeCall(ISafe.getThreshold, ()));
         return _ok && _data.length == 32 ? abi.decode(_data, (uint256)) : 0;
     }
 
     function _ownersOf(address _safe) internal view returns (bool, uint256[] memory) {
-        (bool _ok, bytes memory _data) = _safe.staticcall{gas: SAFE_CALL_GAS}(abi.encodeCall(ISafe.getOwners, ()));
+        (bool _ok, bytes memory _data) =
+            _safe.staticcall{ gas: SAFE_CALL_GAS }(abi.encodeCall(ISafe.getOwners, ()));
         // The only encoding of an array: offset, length and one word per owner
         if (!_ok || _data.length < 64 || _data.length % 32 != 0) return (false, new uint256[](0));
         (uint256 _offset, uint256 _length) = abi.decode(_data, (uint256, uint256));

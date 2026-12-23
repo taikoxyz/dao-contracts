@@ -5,6 +5,7 @@ script/multisig-*.json
 # Compiler files
 cache/
 out/
+__pycache__/
 
 # Ignores development broadcast logs
 /broadcast/**

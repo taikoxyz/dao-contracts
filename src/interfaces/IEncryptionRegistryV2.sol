@@ -2,8 +2,8 @@
 
 pragma solidity ^0.8.17;
 
-import {EncryptionRegistry} from "../EncryptionRegistry.sol";
-import {IEncryptionRegistry} from "./IEncryptionRegistry.sol";
+import { EncryptionRegistry } from "../EncryptionRegistry.sol";
+import { IEncryptionRegistry } from "./IEncryptionRegistry.sol";
 
 interface IEncryptionRegistryV2 is IEncryptionRegistry {
     /// @notice Emitted when the ML-KEM-768 key of an account is defined

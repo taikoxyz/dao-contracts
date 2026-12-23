@@ -2,7 +2,7 @@
 
 pragma solidity ^0.8.17;
 
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
 
 /// @title IEmergencyMultisig
 /// @author Aragon Association - 2023
@@ -36,5 +36,10 @@ interface IEmergencyMultisig {
     /// @param _proposalId The ID of the proposal to be executed.
     /// @param _metadataUri An IPFS URI pointing to the public content URI.
     /// @param _actions the list of actions to execute.
-    function execute(uint256 _proposalId, bytes memory _metadataUri, IDAO.Action[] calldata _actions) external;
+    function execute(
+        uint256 _proposalId,
+        bytes memory _metadataUri,
+        IDAO.Action[] calldata _actions
+    )
+        external;
 }

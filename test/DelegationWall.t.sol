@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {AragonTest} from "./base/AragonTest.sol";
-import {DelegationWall} from "../src/DelegationWall.sol";
-import {createProxyAndCall} from "../src/helpers/proxy.sol";
+import { DelegationWall } from "../src/DelegationWall.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
+import { AragonTest } from "./base/AragonTest.sol";
 
 contract EmergencyMultisigTest is AragonTest {
     DelegationWall wall;

@@ -1,46 +1,156 @@
 name: test
 
+# No path filters: the whole suite runs on every change.
 on:
   workflow_dispatch:
+  pull_request:
+  merge_group:
   push:
-    paths:
-      - "lib/**"
-      - "script/**"
-      - "src/**"
-      - "test/**"
-      - "utils/**"
-      - ".github/workflows/*.yml"
-      - ".gitignore"
-      - "remappings.txt"
-      - "foundry.toml"
+    branches-ignore:
+      # Covered by merge_group
+      - "gh-readonly-queue/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Every commit on main gets its own complete run
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 env:
-  FOUNDRY_PROFILE: ci
+  # Same as taiko-mono's packages/protocol/.tool-versions: forge fmt differs between versions
+  FORGE_RELEASE: v1.4.2
 
 jobs:
   check:
-    strategy:
-      fail-fast: true
-
     name: Foundry project
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
+          # The layout check compares against the history of main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch submodules
+        run: git submodule update --init --recursive --depth 1
 
       - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
-          version: nightly
+          version: ${{ env.FORGE_RELEASE }}
 
       - name: Run Forge build
+        id: build
         run: |
           forge --version
           forge build --sizes
-        id: build
 
       - name: Run Forge tests
+        run: forge test -vvv
+
+      - name: Check that the storage layout files are up to date
+        id: layout
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          forge test -vvv
-        id: test
+          python3 script/test_gen_layouts.py
+          ./script/gen-layouts.sh
+          if [ -n "$(git status --porcelain -- 'src/*_Layout.sol')" ]; then
+            git --no-pager diff -- 'src/*_Layout.sol'
+            echo "::error::The storage layout files are out of date. Run 'make layout' and commit the result."
+            exit 1
+          fi
+
+      - name: Check storage layout compatibility
+        if: ${{ !cancelled() && steps.layout.outcome != 'skipped' }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 script/test_check_layout_compat.py
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            base="${BEFORE:-HEAD^}"
+          else
+            base="$(git merge-base origin/main HEAD)"
+          fi
+          python3 script/check_layout_compat.py "$base"
+
+  # As in taiko-mono: runs forge fmt on the pull request and commits the result to its branch.
+  format:
+    name: Format Solidity
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # SECURITY: the only job that sees the key of the GitHub App. It runs no code of the pull request
+    # (forge fmt only parses the files), and the token is created after forge fmt has finished.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The branch itself, not the merge commit
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FORGE_RELEASE }}
+          # SECURITY: jobs of a pull request share a cache scope, so don't restore what others wrote
+          cache: false
+
+      - name: Run Forge fmt
+        id: fmt
+        run: |
+          # Some code only settles on the second pass
+          forge fmt && forge fmt
+          git add -u -- '*.sol'
+          if git diff --cached --quiet; then
+            echo "Already formatted."
+            exit 0
+          fi
+          git --no-pager diff --cached --stat
+          # Authored by whoever pushed, committed by the bot
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "Run forge fmt" \
+            --author="${GITHUB_ACTOR} <${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com>"
+          echo "push=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the formatted code can be pushed
+        if: steps.fmt.outputs.push == 'true'
+        env:
+          # Pull requests from forks have no access to the key
+          CAN_PUSH: ${{ vars.CI_APP_CLIENT_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$CAN_PUSH" != true ]; then
+            echo "::error::The code is not formatted, and CI_APP_CLIENT_ID or CI_APP_PRIVATE_KEY is not available to commit the fix. Run 'forge fmt' twice with Foundry ${FORGE_RELEASE} and commit the result."
+            exit 1
+          fi
+
+      # A GitHub App rather than GITHUB_TOKEN: a push made with GITHUB_TOKEN doesn't start the CI,
+      # so the formatted commit would go untested. The token only works for this repository, and is
+      # revoked at the end of the job.
+      - name: Create the push token
+        id: app-token
+        if: steps.fmt.outputs.push == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Push the formatted code
+        if: steps.fmt.outputs.push == 'true'
+        env:
+          PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          # Not forced: if the branch moved meanwhile, the push is rejected and the newer run formats it.
+          # The header goes through the environment, so the token never shows up in the process list.
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git push origin "HEAD:refs/heads/${HEAD_REF}"

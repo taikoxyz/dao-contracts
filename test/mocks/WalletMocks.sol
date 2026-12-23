@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {Multisig} from "../../src/Multisig.sol";
+import { Multisig } from "../../src/Multisig.sol";
 
 /// @dev Has the two functions of a Safe that the registry reads
 contract SafeMock {
@@ -93,7 +93,7 @@ contract BadSafeMock {
 
 /// @dev The same, but the call fails
 contract RevertingSafeMock is BadSafeMock {
-    constructor(bytes memory _owners) BadSafeMock(_owners) {}
+    constructor(bytes memory _owners) BadSafeMock(_owners) { }
 
     function getOwners() external view override {
         bytes memory _owners = owners;
@@ -135,7 +135,15 @@ contract TwoFacedAgent {
     }
 
     /// @dev Also works for the emergency multisig when _emergency is true
-    function vote(address _multisig, uint256 _id, uint256 _times, bool _emergency) external returns (uint256 votes) {
+    function vote(
+        address _multisig,
+        uint256 _id,
+        uint256 _times,
+        bool _emergency
+    )
+        external
+        returns (uint256 votes)
+    {
         bytes memory _call = _emergency
             ? abi.encodeWithSignature("approve(uint256)", _id)
             : abi.encodeCall(Multisig.approve, (_id, false));

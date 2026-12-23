@@ -2,11 +2,19 @@
 
 pragma solidity ^0.8.17;
 
-import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
-import {Ownable2StepUpgradeable} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
-import {ContextUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ContextUpgradeable.sol";
-import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
 import "./SignerList.sol";
+import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
+import {
+    Ownable2StepUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
+import {
+    UUPSUpgradeable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {
+    ContextUpgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/ContextUpgradeable.sol";
+
+import "./SecurityCouncilDrill_Layout.sol"; // DO NOT DELETE
 
 contract SecurityCouncilDrill is
     ContextUpgradeable,
@@ -120,7 +128,7 @@ contract SecurityCouncilDrill is
     }
 
     /// @notice Internal method to authorize an upgrade
-    function _authorizeUpgrade(address) internal virtual override onlyOwner {}
+    function _authorizeUpgrade(address) internal virtual override onlyOwner { }
 
     /// @dev This empty reserved space is put in place to allow future versions to add new
     /// variables without shifting down storage in the inheritance chain.

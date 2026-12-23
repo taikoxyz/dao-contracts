@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {BUILD_WITH_REGISTRY_V2} from "./helpers/DaoBuilder.sol";
-import {EncryptionRegistryTest} from "./EncryptionRegistry.t.sol";
-import {SignerListTest} from "./SignerList.t.sol";
-import {MultisigTest} from "./Multisig.t.sol";
-import {EmergencyMultisigTest} from "./EmergencyMultisig.t.sol";
-import {IEncryptionRegistryV2} from "../src/interfaces/IEncryptionRegistryV2.sol";
+import { IEncryptionRegistryV2 } from "../src/interfaces/IEncryptionRegistryV2.sol";
+import { EmergencyMultisigTest } from "./EmergencyMultisig.t.sol";
+import { EncryptionRegistryTest } from "./EncryptionRegistry.t.sol";
+import { MultisigTest } from "./Multisig.t.sol";
+import { SignerListTest } from "./SignerList.t.sol";
+import { BUILD_WITH_REGISTRY_V2 } from "./helpers/DaoBuilder.sol";
 
 // The suites of the contracts that use the registry, run again with the second version in place of the first.
 

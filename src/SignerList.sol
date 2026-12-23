@@ -2,19 +2,26 @@
 
 pragma solidity ^0.8.17;
 
-import {Addresslist} from "@aragon/osx/plugins/utils/Addresslist.sol";
-import {ERC165Upgradeable} from "@openzeppelin/contracts-upgradeable/utils/introspection/ERC165Upgradeable.sol";
-import {ISignerList} from "./interfaces/ISignerList.sol";
-import {EncryptionRegistry} from "./EncryptionRegistry.sol";
-import {DaoAuthorizableUpgradeable} from "@aragon/osx/core/plugin/dao-authorizable/DaoAuthorizableUpgradeable.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {IEncryptionRegistry} from "./interfaces/IEncryptionRegistry.sol";
+import { EncryptionRegistry } from "./EncryptionRegistry.sol";
+import { IEncryptionRegistry } from "./interfaces/IEncryptionRegistry.sol";
+import { ISignerList } from "./interfaces/ISignerList.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import {
+    DaoAuthorizableUpgradeable
+} from "@aragon/osx/core/plugin/dao-authorizable/DaoAuthorizableUpgradeable.sol";
+import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
+import {
+    ERC165Upgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/introspection/ERC165Upgradeable.sol";
+
+import "./SignerList_Layout.sol"; // DO NOT DELETE
 
 // ID of the permission required to call the `addAddresses` and `removeAddresses` functions.
 bytes32 constant UPDATE_SIGNER_LIST_PERMISSION_ID = keccak256("UPDATE_SIGNER_LIST_PERMISSION");
 
 // ID of the permission required to update the SignerList settings.
-bytes32 constant UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID = keccak256("UPDATE_SIGNER_LIST_SETTINGS_PERMISSION");
+bytes32 constant UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID =
+    keccak256("UPDATE_SIGNER_LIST_SETTINGS_PERMISSION");
 
 /// @title SignerList - Release 1, Build 1
 /// @author Aragon Association - 2024
@@ -29,7 +36,9 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
     error InvalidEncryptionRegistry(address givenAddress);
 
     /// @notice Emitted when the SignerList settings are updated
-    event SignerListSettingsUpdated(EncryptionRegistry encryptionRegistry, uint16 minSignerListLength);
+    event SignerListSettingsUpdated(
+        EncryptionRegistry encryptionRegistry, uint16 minSignerListLength
+    );
 
     struct Settings {
         /// @notice The contract where current signers can appoint wallets for decryption purposes
@@ -56,44 +65,58 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
 
         // Validating _signers[]
         if (_signers.length > type(uint16).max) {
-            revert SignerListLengthOutOfBounds({limit: type(uint16).max, actual: _signers.length});
+            revert SignerListLengthOutOfBounds({ limit: type(uint16).max, actual: _signers.length });
         }
 
         _addAddresses(_signers);
-        emit SignersAdded({signers: _signers});
+        emit SignersAdded({ signers: _signers });
     }
 
     /// @inheritdoc ISignerList
-    function addSigners(address[] calldata _signers) external auth(UPDATE_SIGNER_LIST_PERMISSION_ID) {
-        uint256 newAddresslistLength = addresslistLength() + _signers.length;
+    function addSigners(address[] calldata _signers)
+        external
+        auth(UPDATE_SIGNER_LIST_PERMISSION_ID)
+    {
+        uint256 newAddresslistLength =
+            addresslistLength() + _signers.length;
 
         // Check if the new address list length would be greater than `type(uint16).max`, the maximal number of approvals.
         if (newAddresslistLength > type(uint16).max) {
-            revert SignerListLengthOutOfBounds({limit: type(uint16).max, actual: newAddresslistLength});
+            revert SignerListLengthOutOfBounds({
+                limit: type(uint16).max, actual: newAddresslistLength
+            });
         }
 
         _addAddresses(_signers);
-        emit SignersAdded({signers: _signers});
-        
+        emit SignersAdded({ signers: _signers });
+
         settings.encryptionRegistry.removeUnused();
     }
 
     /// @inheritdoc ISignerList
-    function removeSigners(address[] calldata _signers) external auth(UPDATE_SIGNER_LIST_PERMISSION_ID) {
+    function removeSigners(address[] calldata _signers)
+        external
+        auth(UPDATE_SIGNER_LIST_PERMISSION_ID)
+    {
         uint16 newAddresslistLength = uint16(addresslistLength() - _signers.length);
 
         // Check if the new address list length would become less than the current minimum number of approvals required.
         if (newAddresslistLength < settings.minSignerListLength) {
-            revert SignerListLengthOutOfBounds({limit: settings.minSignerListLength, actual: newAddresslistLength});
+            revert SignerListLengthOutOfBounds({
+                limit: settings.minSignerListLength, actual: newAddresslistLength
+            });
         }
 
         _removeAddresses(_signers);
-        emit SignersRemoved({signers: _signers});
+        emit SignersRemoved({ signers: _signers });
     }
 
     /// @notice Updates the plugin settings.
     /// @param _newSettings The new settings.
-    function updateSettings(Settings calldata _newSettings) external auth(UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID) {
+    function updateSettings(Settings calldata _newSettings)
+        external
+        auth(UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID)
+    {
         // Values validated within _updateSettings
         _updateSettings(_newSettings);
 
@@ -104,7 +127,11 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
     }
 
     /// @inheritdoc ISignerList
-    function isListedOrAppointedByListed(address _address) external view returns (bool listedOrAppointedByListed) {
+    function isListedOrAppointedByListed(address _address)
+        external
+        view
+        returns (bool listedOrAppointedByListed)
+    {
         if (isListed(_address)) {
             return true;
         } else if (isListed(settings.encryptionRegistry.appointerOf(_address))) {
@@ -115,7 +142,10 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
     }
 
     /// @inheritdoc ISignerList
-    function getListedEncryptionOwnerAtBlock(address _address, uint256 _blockNumber)
+    function getListedEncryptionOwnerAtBlock(
+        address _address,
+        uint256 _blockNumber
+    )
         external
         view
         returns (address _owner)
@@ -132,7 +162,10 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
     }
 
     /// @inheritdoc ISignerList
-    function resolveEncryptionAccountAtBlock(address _address, uint256 _blockNumber)
+    function resolveEncryptionAccountAtBlock(
+        address _address,
+        uint256 _blockNumber
+    )
         external
         view
         returns (address _owner, address _agent)
@@ -165,7 +198,8 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
         for (accIdx = 0; accIdx < _encryptionAccounts.length;) {
             if (isListed(_encryptionAccounts[accIdx])) {
                 // Add it to the result array if listed
-                appointed = settings.encryptionRegistry.getAppointedAgent(_encryptionAccounts[accIdx]);
+                appointed =
+                    settings.encryptionRegistry.getAppointedAgent(_encryptionAccounts[accIdx]);
                 // Use the appointed address if non-zero
                 if (appointed != address(0)) {
                     result[resIdx] = appointed;
@@ -198,7 +232,8 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
     /// @param _interfaceId The ID of the interface.
     /// @return Returns `true` if the interface is supported.
     function supportsInterface(bytes4 _interfaceId) public view virtual override returns (bool) {
-        return _interfaceId == type(ISignerList).interfaceId || _interfaceId == type(Addresslist).interfaceId
+        return _interfaceId == type(ISignerList).interfaceId
+            || _interfaceId == type(Addresslist).interfaceId
             || super.supportsInterface(_interfaceId);
     }
 
@@ -213,13 +248,16 @@ contract SignerList is ISignerList, Addresslist, ERC165Upgradeable, DaoAuthoriza
                 && _newSettings.minSignerListLength == settings.minSignerListLength
         ) {
             return;
-        } else if (!_newSettings.encryptionRegistry.supportsInterface(type(IEncryptionRegistry).interfaceId)) {
+        } else if (!_newSettings.encryptionRegistry
+            .supportsInterface(type(IEncryptionRegistry).interfaceId)) {
             revert InvalidEncryptionRegistry(address(_newSettings.encryptionRegistry));
         }
 
         uint16 _currentLength = uint16(addresslistLength());
         if (_newSettings.minSignerListLength > _currentLength) {
-            revert SignerListLengthOutOfBounds({limit: _currentLength, actual: _newSettings.minSignerListLength});
+            revert SignerListLengthOutOfBounds({
+                limit: _currentLength, actual: _newSettings.minSignerListLength
+            });
         }
 
         settings = _newSettings;

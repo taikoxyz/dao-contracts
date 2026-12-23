@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.17;
 
-import {IPluginSetup, PluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {Multisig} from "../../src/Multisig.sol";
-import {EmergencyMultisig} from "../../src/EmergencyMultisig.sol";
-import {OptimisticTokenVotingPlugin} from "../../src/OptimisticTokenVotingPlugin.sol";
-import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
-import {createProxyAndCall} from "../../src/helpers/proxy.sol";
-import {RATIO_BASE} from "@aragon/osx/plugins/utils/Ratio.sol";
-import {TaikoL1Mock, TaikoL1PausedMock, TaikoL1WithOldLastBlock} from "../mocks/TaikoL1Mock.sol";
-import {ITaikoL1} from "../../src/adapted-dependencies/ITaikoL1.sol";
-import {ALICE_ADDRESS, BOB_ADDRESS, CAROL_ADDRESS, DAVID_ADDRESS, TAIKO_BRIDGE_ADDRESS} from "../constants.sol";
-import {Test} from "forge-std/Test.sol";
+import { EmergencyMultisig } from "../../src/EmergencyMultisig.sol";
+import { Multisig } from "../../src/Multisig.sol";
+import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlugin.sol";
+import { ITaikoL1 } from "../../src/adapted-dependencies/ITaikoL1.sol";
+import { createProxyAndCall } from "../../src/helpers/proxy.sol";
+import {
+    ALICE_ADDRESS,
+    BOB_ADDRESS,
+    CAROL_ADDRESS,
+    DAVID_ADDRESS,
+    TAIKO_BRIDGE_ADDRESS
+} from "../constants.sol";
+import { TaikoL1Mock, TaikoL1PausedMock, TaikoL1WithOldLastBlock } from "../mocks/TaikoL1Mock.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IPluginSetup, PluginSetup } from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
+import { RATIO_BASE } from "@aragon/osx/plugins/utils/Ratio.sol";
+import { ERC1967Proxy } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import { Test } from "forge-std/Test.sol";
 
 contract AragonTest is Test {
     address immutable alice = ALICE_ADDRESS;
@@ -20,7 +26,7 @@ contract AragonTest is Test {
     address immutable carol = CAROL_ADDRESS;
     address immutable david = DAVID_ADDRESS;
     address immutable taikoBridge = TAIKO_BRIDGE_ADDRESS;
-    address immutable randomWallet = vm.addr(1234567890);
+    address immutable randomWallet = vm.addr(1_234_567_890);
 
     address immutable DAO_BASE = address(new DAO());
     address immutable MULTISIG_BASE = address(new Multisig());

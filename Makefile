@@ -80,6 +80,16 @@ lcov.info: $(TEST_COVERAGE_SRC_FILES)
 
 : ## 
 
+.PHONY: layout
+layout: ##        Regenerate the storage layout files (src/*_Layout.sol)
+	./script/gen-layouts.sh
+
+.PHONY: check-layout
+check-layout: layout ##  Regenerate the layouts and check that they stay compatible with origin/main
+	python3 script/check_layout_compat.py origin/main
+
+: ## 
+
 sync-tests: $(TREE_FILES) ##     Scaffold or sync tree files into solidity tests
 	@for file in $^; do \
 		if [ ! -f $${file%.tree}.t.sol ]; then \

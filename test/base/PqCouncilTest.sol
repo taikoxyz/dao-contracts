@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {AragonTest} from "./AragonTest.sol";
-import {DaoBuilder} from "../helpers/DaoBuilder.sol";
-import {WalletMock} from "../mocks/WalletMocks.sol";
-import {DAO} from "@aragon/osx/core/dao/DAO.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {Multisig} from "../../src/Multisig.sol";
-import {EmergencyMultisig} from "../../src/EmergencyMultisig.sol";
-import {OptimisticTokenVotingPlugin} from "../../src/OptimisticTokenVotingPlugin.sol";
-import {EncryptionRegistry} from "../../src/EncryptionRegistry.sol";
-import {EncryptionRegistryV2} from "../../src/EncryptionRegistryV2.sol";
+import { EmergencyMultisig } from "../../src/EmergencyMultisig.sol";
+import { EncryptionRegistry } from "../../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../../src/EncryptionRegistryV2.sol";
+import { Multisig } from "../../src/Multisig.sol";
+import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlugin.sol";
 import {
     SignerList,
     UPDATE_SIGNER_LIST_PERMISSION_ID,
     UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID
 } from "../../src/SignerList.sol";
+import { DaoBuilder } from "../helpers/DaoBuilder.sol";
+import { WalletMock } from "../mocks/WalletMocks.sol";
+import { AragonTest } from "./AragonTest.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
 
 /// @dev Missing in this version of forge-std
 interface VmState {
@@ -56,15 +56,23 @@ abstract contract PqCouncilTest is AragonTest {
 
         DaoBuilder _builder = new DaoBuilder().withMultisigMember(alice).withMultisigMember(bob)
             .withMultisigMember(carol).withMultisigMember(david).withMultisigMember(erin);
-        (dao, optimisticPlugin, multisig, emergencyMultisig,, signerList, v1,) = _builder.withMinApprovals(3)
-            .withDuration(DURATION).withTimelock(EXIT_WINDOW).withMinDuration(0).withSkipL2().build();
+        (dao, optimisticPlugin, multisig, emergencyMultisig,, signerList, v1,) = _builder.withMinApprovals(
+                3
+            ).withDuration(DURATION).withTimelock(EXIT_WINDOW).withMinDuration(0).withSkipL2()
+            .build();
 
         vm.startPrank(alice);
         dao.grant(address(dao), address(dao), dao.ROOT_PERMISSION_ID());
         dao.grant(address(signerList), address(dao), UPDATE_SIGNER_LIST_PERMISSION_ID);
         dao.grant(address(signerList), address(dao), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
-        dao.grant(address(emergencyMultisig), address(dao), emergencyMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
-        dao.grant(address(multisig), address(dao), multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID());
+        dao.grant(
+            address(emergencyMultisig),
+            address(dao),
+            emergencyMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID()
+        );
+        dao.grant(
+            address(multisig), address(dao), multisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID()
+        );
         dao.revoke(address(optimisticPlugin), alice, optimisticPlugin.PROPOSER_PERMISSION_ID());
         dao.revoke(address(dao), alice, dao.ROOT_PERMISSION_ID());
         v1.appointAgent(agent);
@@ -74,7 +82,10 @@ abstract contract PqCouncilTest is AragonTest {
         signerList.updateSettings(SignerList.Settings(v1, MIN_LENGTH));
         emergencyMultisig.updateMultisigSettings(
             EmergencyMultisig.MultisigSettings({
-                onlyListed: true, minApprovals: 4, signerList: signerList, proposalExpirationPeriod: 10 days
+                onlyListed: true,
+                minApprovals: 4,
+                signerList: signerList,
+                proposalExpirationPeriod: 10 days
             })
         );
         vm.stopPrank();
@@ -160,10 +171,20 @@ abstract contract PqCouncilTest is AragonTest {
         return _create(david, new IDAO.Action[](0));
     }
 
-    function _createEmergency(address _from, IDAO.Action[] memory _actions) internal returns (uint256) {
+    function _createEmergency(
+        address _from,
+        IDAO.Action[] memory _actions
+    )
+        internal
+        returns (uint256)
+    {
         vm.prank(_from);
         return emergencyMultisig.createProposal(
-            "ipfs://payload", keccak256("ipfs://"), keccak256(abi.encode(_actions)), optimisticPlugin, false
+            "ipfs://payload",
+            keccak256("ipfs://"),
+            keccak256(abi.encode(_actions)),
+            optimisticPlugin,
+            false
         );
     }
 
@@ -175,7 +196,11 @@ abstract contract PqCouncilTest is AragonTest {
     function _passStandard(IDAO.Action[] memory _actions) internal {
         uint256 _pid = _approveStandard(_actions);
         vm.warp(block.timestamp + DURATION + EXIT_WINDOW - 1);
-        vm.expectRevert(abi.encodeWithSelector(OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, _pid));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptimisticTokenVotingPlugin.ProposalExecutionForbidden.selector, _pid
+            )
+        );
         optimisticPlugin.execute(_pid);
         vm.warp(block.timestamp + 1);
         optimisticPlugin.execute(_pid);
@@ -208,7 +233,14 @@ abstract contract PqCouncilTest is AragonTest {
 
     // Assertions
 
-    function _assertCanApprove(uint256 _id, uint256 _emergencyId, address _who, bool _expected) internal {
+    function _assertCanApprove(
+        uint256 _id,
+        uint256 _emergencyId,
+        address _who,
+        bool _expected
+    )
+        internal
+    {
         assertEq(multisig.canApprove(_id, _who), _expected);
         assertEq(emergencyMultisig.canApprove(_emergencyId, _who), _expected);
     }

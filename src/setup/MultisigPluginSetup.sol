@@ -2,10 +2,10 @@
 
 pragma solidity 0.8.17;
 
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {PermissionLib} from "@aragon/osx/core/permission/PermissionLib.sol";
-import {PluginSetup, IPluginSetup} from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
-import {Multisig} from "../Multisig.sol";
+import { Multisig } from "../Multisig.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { PermissionLib } from "@aragon/osx/core/permission/PermissionLib.sol";
+import { IPluginSetup, PluginSetup } from "@aragon/osx/framework/plugin/setup/PluginSetup.sol";
 
 /// @title MultisigSetup - Release 1, Build 1
 /// @author Aragon Association - 2022-2023
@@ -20,7 +20,10 @@ contract MultisigPluginSetup is PluginSetup {
     }
 
     /// @inheritdoc IPluginSetup
-    function prepareInstallation(address _dao, bytes calldata _data)
+    function prepareInstallation(
+        address _dao,
+        bytes calldata _data
+    )
         external
         returns (address plugin, PreparedSetupData memory preparedSetupData)
     {
@@ -29,11 +32,13 @@ contract MultisigPluginSetup is PluginSetup {
 
         // Prepare and Deploy the plugin proxy.
         plugin = createERC1967Proxy(
-            address(multisigBase), abi.encodeCall(Multisig.initialize, (IDAO(_dao), multisigSettings))
+            address(multisigBase),
+            abi.encodeCall(Multisig.initialize, (IDAO(_dao), multisigSettings))
         );
 
         // Prepare permissions
-        PermissionLib.MultiTargetPermission[] memory permissions = new PermissionLib.MultiTargetPermission[](2);
+        PermissionLib.MultiTargetPermission[] memory permissions =
+            new PermissionLib.MultiTargetPermission[](2);
 
         // Set permissions to be granted.
         // Grant the list of permissions of the plugin to the DAO.
@@ -57,15 +62,22 @@ contract MultisigPluginSetup is PluginSetup {
     }
 
     /// @inheritdoc IPluginSetup
-    function prepareUpdate(address _dao, uint16 _currentBuild, SetupPayload calldata _payload)
+    function prepareUpdate(
+        address _dao,
+        uint16 _currentBuild,
+        SetupPayload calldata _payload
+    )
         external
         pure
         override
         returns (bytes memory initData, PreparedSetupData memory preparedSetupData)
-    {}
+    { }
 
     /// @inheritdoc IPluginSetup
-    function prepareUninstallation(address _dao, SetupPayload calldata _payload)
+    function prepareUninstallation(
+        address _dao,
+        SetupPayload calldata _payload
+    )
         external
         view
         returns (PermissionLib.MultiTargetPermission[] memory permissions)

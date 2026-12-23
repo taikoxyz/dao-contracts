@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.17;
 
-import {PqCouncilTest} from "./base/PqCouncilTest.sol";
+import { EmergencyMultisig } from "../src/EmergencyMultisig.sol";
+import { EncryptionRegistry, IEncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
+import { Multisig } from "../src/Multisig.sol";
+import { SignerList } from "../src/SignerList.sol";
+import { IEncryptionRegistryV2 } from "../src/interfaces/IEncryptionRegistryV2.sol";
+import { PqCouncilTest } from "./base/PqCouncilTest.sol";
 import {
-    SafeMock,
-    WalletMock,
     BadSafeMock,
-    RevertingSafeMock,
     BurningSafeMock,
-    TwoFacedAgent
+    RevertingSafeMock,
+    SafeMock,
+    TwoFacedAgent,
+    WalletMock
 } from "./mocks/WalletMocks.sol";
-import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
-import {IDAO} from "@aragon/osx/core/dao/IDAO.sol";
-import {Multisig} from "../src/Multisig.sol";
-import {EmergencyMultisig} from "../src/EmergencyMultisig.sol";
-import {EncryptionRegistry, IEncryptionRegistry} from "../src/EncryptionRegistry.sol";
-import {EncryptionRegistryV2} from "../src/EncryptionRegistryV2.sol";
-import {IEncryptionRegistryV2} from "../src/interfaces/IEncryptionRegistryV2.sol";
-import {SignerList} from "../src/SignerList.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 contract RegistryHarness is EncryptionRegistryV2 {
-    constructor(SignerList _signerList) EncryptionRegistryV2(_signerList) {}
+    constructor(SignerList _signerList) EncryptionRegistryV2(_signerList) { }
 
     function isEip7702Delegation(bytes memory _code) external pure returns (bool) {
         return _isEip7702Delegation(_code);
@@ -46,7 +46,9 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.PQ_PUBLIC_KEY_LENGTH(), 1184);
         assertEq(v2.MAX_REQUIREMENT_PERIOD(), 365 days);
         assertTrue(v2.supportsInterface(type(IERC165).interfaceId));
-        assertTrue(v2.supportsInterface(type(IEncryptionRegistry).interfaceId), "The SignerList checks it");
+        assertTrue(
+            v2.supportsInterface(type(IEncryptionRegistry).interfaceId), "The SignerList checks it"
+        );
         assertTrue(v2.supportsInterface(type(IEncryptionRegistryV2).interfaceId));
         assertFalse(v2.supportsInterface(0xffffffff));
     }
@@ -175,12 +177,16 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
             if (!signerList.isListed(registered[i])) continue;
             (address itsAgent, bytes32 key) = v1.accounts(registered[i]);
             // The agent only votes for itself
-            if (signerList.isListed(itsAgent)) (recipients[n], itsAgent, key) = (registered[i], address(0), 0);
+            if (signerList.isListed(itsAgent)) {
+                (recipients[n], itsAgent, key) = (registered[i], address(0), 0);
+            }
             _assertRecords(registered[i], itsAgent, key, 0);
             assertEq(v2.accountList(n++), registered[i]);
         }
         assertEq(v2.getRegisteredAccounts().length, n);
-        assertEq(abi.encode(signerList.getEncryptionAgents()), abi.encode(recipients), "Same recipients");
+        assertEq(
+            abi.encode(signerList.getEncryptionAgents()), abi.encode(recipients), "Same recipients"
+        );
         for (uint256 i; i < 7; i++) {
             address appointer = v2.appointerOf(who[i]);
             if (appointer == address(0)) continue;
@@ -243,7 +249,9 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
     function _randomCall(uint256 _seed, address _to) internal pure returns (bytes memory) {
         uint256 kind = (_seed >> 32) % 4;
         if (kind < 2) {
-            return abi.encodeCall(IEncryptionRegistry.appointAgent, ((_seed >> 24) % 5 == 0 ? address(0) : _to));
+            return abi.encodeCall(
+                IEncryptionRegistry.appointAgent, ((_seed >> 24) % 5 == 0 ? address(0) : _to)
+            );
         } else if (kind == 2) {
             return abi.encodeCall(IEncryptionRegistry.setOwnPublicKey, (bytes32(_seed)));
         }
@@ -685,7 +693,14 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
     }
 
     /// @param _pqSeed See _pqKey(). Zero for none
-    function _assertRecords(address _account, address _agent, bytes32 _key, uint256 _pqSeed) internal {
+    function _assertRecords(
+        address _account,
+        address _agent,
+        bytes32 _key,
+        uint256 _pqSeed
+    )
+        internal
+    {
         (address itsAgent, bytes32 key) = v2.accounts(_account);
         assertEq(itsAgent, _agent);
         assertEq(key, _key);
@@ -699,7 +714,11 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _addSigner(address(0x5555));
         _removeSigner(erin);
         assertEq(v2.getRegisteredAccounts().length, 5);
-        assertEq(signerList.getEncryptionAgents().length, 4, "The payloads are not for the ones that left");
+        assertEq(
+            signerList.getEncryptionAgents().length,
+            4,
+            "The payloads are not for the ones that left"
+        );
         _addSigner(address(0x6666));
         assertEq(v2.getRegisteredAccounts().length, 4);
     }
@@ -731,7 +750,10 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         for (uint256 i; i < 3; i++) {
             bool gone = _removed & (1 << i) != 0;
             _assertRecords(
-                council[i], gone ? address(0) : agents[i], gone ? bytes32(0) : keys[i], gone ? 0 : (i + 1) % 3
+                council[i],
+                gone ? address(0) : agents[i],
+                gone ? bytes32(0) : keys[i],
+                gone ? 0 : (i + 1) % 3
             );
             assertEq(v2.registeredAppointerOf(agents[i]), gone || i == 2 ? address(0) : council[i]);
         }
@@ -739,12 +761,26 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
 
     // What an ECDSA key controls
 
-    function testFuzz_TellsWhichCodeKeepsTheKeyAlive(bytes calldata _any, address _target) public {
+    function testFuzz_TellsWhichCodeKeepsTheKeyAlive(
+        bytes calldata _any,
+        address _target
+    )
+        public
+    {
         RegistryHarness h = new RegistryHarness(signerList);
-        assertTrue(h.isEip7702Delegation(abi.encodePacked(hex"ef0100", _target)), "EIP-7702 keeps it");
-        assertFalse(h.isEip7702Delegation(abi.encodePacked(hex"ef0101", _target)), "EIP-7851 retires it");
-        assertFalse(h.isEip7702Delegation(abi.encodePacked(hex"ef0100", _target, hex"00")), "Too long");
-        assertFalse(h.isEip7702Delegation(abi.encodePacked(hex"ef0100", bytes19(bytes20(_target)))), "Too short");
+        assertTrue(
+            h.isEip7702Delegation(abi.encodePacked(hex"ef0100", _target)), "EIP-7702 keeps it"
+        );
+        assertFalse(
+            h.isEip7702Delegation(abi.encodePacked(hex"ef0101", _target)), "EIP-7851 retires it"
+        );
+        assertFalse(
+            h.isEip7702Delegation(abi.encodePacked(hex"ef0100", _target, hex"00")), "Too long"
+        );
+        assertFalse(
+            h.isEip7702Delegation(abi.encodePacked(hex"ef0100", bytes19(bytes20(_target)))),
+            "Too short"
+        );
         assertFalse(h.isEip7702Delegation(abi.encodePacked(hex"ee0100", _target)));
         assertFalse(h.isEip7702Delegation(abi.encodePacked(hex"ef0000", _target)));
         assertFalse(h.isEip7702Delegation(""));
@@ -760,25 +796,51 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _migrate(wallet);
         assertFalse(v2.isEcdsaControlled(wallet));
         for (uint256 i; i < uint256(WalletMock.Answer.NOT_AN_ARRAY); i++) {
-            assertFalse(v2.isEcdsaControlled(address(new WalletMock(WalletMock.Answer(i)))), "A wallet of another kind");
+            assertFalse(
+                v2.isEcdsaControlled(address(new WalletMock(WalletMock.Answer(i)))),
+                "A wallet of another kind"
+            );
         }
-        assertTrue(v2.isEcdsaControlled(address(new WalletMock(WalletMock.Answer.NOT_AN_ARRAY))), "Has a threshold");
+        assertTrue(
+            v2.isEcdsaControlled(address(new WalletMock(WalletMock.Answer.NOT_AN_ARRAY))),
+            "Has a threshold"
+        );
         assertFalse(v2.isEcdsaControlled(address(dao)));
     }
 
     /// @dev What says that it is a Safe, and does not return an array, is not trusted
     function test_DoesNotTrustASafeThatAnswersBadly() public {
         uint256 pq = uint160(address(emptyWallet));
-        assertFalse(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 1, pq)))), "A good answer");
-        assertTrue(v2.isEcdsaControlled(address(new RevertingSafeMock(abi.encode(32, 1, pq)))), "The call fails");
-        assertFalse(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 0)))), "No owners, nobody controls it");
+        assertFalse(
+            v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 1, pq)))), "A good answer"
+        );
+        assertTrue(
+            v2.isEcdsaControlled(address(new RevertingSafeMock(abi.encode(32, 1, pq)))),
+            "The call fails"
+        );
+        assertFalse(
+            v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 0)))),
+            "No owners, nobody controls it"
+        );
         assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(""))));
         assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32)))));
-        assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(abi.encodePacked(uint256(32), uint256(0), uint8(1))))));
-        assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(64, 1, pq)))), "Another offset");
-        assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 2, pq)))), "Too long");
-        assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 0, pq)))), "Too short");
-        assertTrue(v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, type(uint256).max, pq)))));
+        assertTrue(
+            v2.isEcdsaControlled(
+                address(new BadSafeMock(abi.encodePacked(uint256(32), uint256(0), uint8(1))))
+            )
+        );
+        assertTrue(
+            v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(64, 1, pq)))), "Another offset"
+        );
+        assertTrue(
+            v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 2, pq)))), "Too long"
+        );
+        assertTrue(
+            v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, 0, pq)))), "Too short"
+        );
+        assertTrue(
+            v2.isEcdsaControlled(address(new BadSafeMock(abi.encode(32, type(uint256).max, pq))))
+        );
     }
 
     /// @dev Neither of the two calls can use up more than its part of the gas
@@ -814,11 +876,19 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         // Two levels are followed. Beyond that it does not trust
         assertTrue(v2.isEcdsaControlled(address(new SafeMock(_one(parent), 1))));
         assertTrue(v2.isOwnerEcdsaControlled(safe, 0));
-        assertFalse(v2.isOwnerEcdsaControlled(wallet.code.length == 0 ? address(emptyWallet) : wallet, 0));
+        assertFalse(
+            v2.isOwnerEcdsaControlled(wallet.code.length == 0 ? address(emptyWallet) : wallet, 0)
+        );
     }
 
     /// @dev Compares with a model of the rule: a Safe of ECDSA accounts, migrated accounts and Safes
-    function testFuzz_CountsTheOwnersOfAnySafe(uint256 _seed, uint8 _length, uint8 _threshold) public {
+    function testFuzz_CountsTheOwnersOfAnySafe(
+        uint256 _seed,
+        uint8 _length,
+        uint8 _threshold
+    )
+        public
+    {
         uint256 n = bound(_length, 1, 12);
         uint256 threshold = bound(_threshold, 1, n);
         address[] memory owners = new address[](n);
@@ -893,13 +963,19 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
 
         // An agent must have retired its key before it is appointed
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet)
+        );
         v2.appointAgent(wallet);
         vm.etch(wallet, abi.encodePacked(hex"ef0100", address(v1)));
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet)
+        );
         v2.appointAgent(wallet);
         address safe = address(new SafeMock(_one(address(0x111)), 1));
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, safe));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, safe)
+        );
         v2.appointAgent(safe);
         _migrate(wallet);
         v2.appointAgent(wallet);
@@ -913,9 +989,15 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.appointerOf(wallet), address(0));
         assertEq(v2.registeredAppointerOf(wallet), bob);
         vm.startPrank(wallet);
-        vm.expectRevert(abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, open, wallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(Multisig.ApprovalCastForbidden.selector, open, wallet)
+        );
         multisig.approve(open, false);
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, openEmergency, wallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EmergencyMultisig.ApprovalCastForbidden.selector, openEmergency, wallet
+            )
+        );
         emergencyMultisig.approve(openEmergency);
         vm.expectRevert(abi.encodeWithSelector(Multisig.ProposalCreationForbidden.selector, wallet));
         multisig.createProposal("", new IDAO.Action[](0), optimisticPlugin, true);
@@ -1033,7 +1115,8 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _migrate(david);
         assertEq(v2.pqRequiredUntil(), 0);
 
-        bytes memory period = abi.encodeWithSelector(IEncryptionRegistryV2.InvalidRequirementPeriod.selector);
+        bytes memory period =
+            abi.encodeWithSelector(IEncryptionRegistryV2.InvalidRequirementPeriod.selector);
         _expectRequireRevert(0, period);
         _expectRequireRevert(365 days + 1, period);
         vm.warp(100 days);
@@ -1046,7 +1129,9 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
     }
 
     function _expectNotEnough(uint256 _ready) internal {
-        _expectRequireRevert(1, abi.encodeWithSelector(IEncryptionRegistryV2.NotEnoughPqSeats.selector, 4, _ready));
+        _expectRequireRevert(
+            1, abi.encodeWithSelector(IEncryptionRegistryV2.NotEnoughPqSeats.selector, 4, _ready)
+        );
     }
 
     function _expectRequireRevert(uint256 _period, bytes memory _error) internal {
@@ -1056,10 +1141,17 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
     }
 
     /// @dev Compares with a model: any list of names, with repeated ones, strangers and members in any state
-    function testFuzz_ApprovesTheSeatsThatAreReady(uint256 _names, uint8 _migrated, uint8 _length) public {
+    function testFuzz_ApprovesTheSeatsThatAreReady(
+        uint256 _names,
+        uint8 _migrated,
+        uint8 _length
+    )
+        public
+    {
         _switch();
         _migrate(agent);
-        address[8] memory who = [alice, bob, carol, david, erin, agent, address(emptyWallet), address(0)];
+        address[8] memory who =
+            [alice, bob, carol, david, erin, agent, address(emptyWallet), address(0)];
         for (uint256 i; i < 5; i++) {
             // Most of the time
             if (_migrated & (1 << i) != 0 || i < 3) _migrate(who[i]);
@@ -1078,7 +1170,9 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
 
         vm.prank(address(dao));
         if (ready < 4) {
-            vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistryV2.NotEnoughPqSeats.selector, 4, ready));
+            vm.expectRevert(
+                abi.encodeWithSelector(IEncryptionRegistryV2.NotEnoughPqSeats.selector, 4, ready)
+            );
         }
         v2.requirePqUntil(uint64(block.timestamp + 1), list);
         assertEq(v2.isPqRequired(), ready >= 4);
@@ -1186,9 +1280,13 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
 
         address safe = address(new SafeMock(_one(address(0x111)), 1));
         vm.startPrank(bob);
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, wallet)
+        );
         v2.appointAgent(wallet);
-        vm.expectRevert(abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, safe));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, safe)
+        );
         v2.appointAgent(safe);
         _migrate(wallet);
         v2.appointAgent(wallet);
@@ -1244,11 +1342,12 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _migrateCouncil();
         vm.etch(safe, code);
         _migrate(o[0]);
-        bytes memory call = abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council));
+        bytes memory call =
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council));
         _gas = _gas % 2 == 0 ? bound(_gas, 100_000, 1_500_000) : bound(_gas, 1_500_000, 6_000_000);
         vmState.cool(safe);
         vm.prank(address(dao));
-        (bool ok,) = address(v2).call{gas: _gas}(call);
+        (bool ok,) = address(v2).call{ gas: _gas }(call);
         if (ok) assertTrue(v2.canVote(safe));
         else assertEq(v2.pqRequiredUntil(), 0);
     }
@@ -1256,9 +1355,10 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
     function test_RevertWhen_ThereIsTooLittleGas() public {
         _switch();
         _migrateCouncil();
-        bytes memory call = abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council));
+        bytes memory call =
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council));
         vm.prank(address(dao));
-        (bool ok, bytes memory reason) = address(v2).call{gas: 2_900_000}(call);
+        (bool ok, bytes memory reason) = address(v2).call{ gas: 2_900_000 }(call);
         assertFalse(ok);
         assertEq(bytes4(reason), IEncryptionRegistryV2.NotEnoughGas.selector);
     }
@@ -1271,7 +1371,8 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         address safe = address(new SafeMock(_one(address(0x111)), 1));
         vmState.cool(safe);
         vm.prank(bob);
-        (bool ok,) = address(v2).call{gas: bound(_gas, 30_000, 700_000)}(abi.encodeCall(v2.appointAgent, (safe)));
+        (bool ok,) = address(v2)
+        .call{ gas: bound(_gas, 30_000, 700_000) }(abi.encodeCall(v2.appointAgent, (safe)));
         assertFalse(ok);
         assertEq(v2.registeredAppointerOf(safe), address(0));
     }
@@ -1293,7 +1394,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         vm.prank(alice);
         v2.appointAgent(bomb);
         vm.prank(address(dao));
-        v2.requirePqUntil{gas: 10_000_000}(uint64(block.timestamp + 30 days), council);
+        v2.requirePqUntil{ gas: 10_000_000 }(uint64(block.timestamp + 30 days), council);
         assertFalse(v2.canVote(alice));
         for (uint256 i = 1; i < 5; i++) {
             assertTrue(v2.canVote(council[i]));
@@ -1306,7 +1407,8 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _migrateCouncil();
         address bomb = _bomb();
         assertTrue(
-            v2.isEcdsaControlled(address(new SafeMock(_one(bomb), 1))), "It counts as an owner with an ECDSA key"
+            v2.isEcdsaControlled(address(new SafeMock(_one(bomb), 1))),
+            "It counts as an owner with an ECDSA key"
         );
         for (uint256 j; j < 2; j++) {
             address[] memory o = new address[](5);
@@ -1319,7 +1421,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
             v2.appointAgent(safe);
         }
         vm.prank(address(dao));
-        v2.requirePqUntil{gas: 10_000_000}(uint64(block.timestamp + 30 days), council);
+        v2.requirePqUntil{ gas: 10_000_000 }(uint64(block.timestamp + 30 days), council);
         for (uint256 i; i < council.length; i++) {
             assertTrue(v2.canVote(council[i]));
         }
@@ -1388,7 +1490,8 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
             if (i == 1) {
                 _migrateCouncil();
                 actions[0].to = address(v2);
-                actions[0].data = abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council));
+                actions[0].data =
+                    abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council));
                 _passEmergency(actions);
                 assertTrue(v2.isPqRequired());
             }
@@ -1396,7 +1499,8 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
             actions[0].data = abi.encodeCall(dao.grant, (address(1), address(2), bytes32(2 * i)));
             _passEmergency(actions);
             assertTrue(dao.hasPermission(address(1), address(2), bytes32(2 * i), ""));
-            actions[0].data = abi.encodeCall(dao.grant, (address(1), address(2), bytes32(2 * i + 1)));
+            actions[0].data =
+                abi.encodeCall(dao.grant, (address(1), address(2), bytes32(2 * i + 1)));
             _passStandard(actions);
             assertTrue(dao.hasPermission(address(1), address(2), bytes32(2 * i + 1), ""));
             if (i == 1) {
@@ -1426,10 +1530,16 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         for (uint256 i; i < 4; i++) {
             vm.etch(voters[i], "");
             vm.prank(voters[i]);
-            vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, id, voters[i]));
+            vm.expectRevert(
+                abi.encodeWithSelector(
+                    EmergencyMultisig.ApprovalCastForbidden.selector, id, voters[i]
+                )
+            );
             emergencyMultisig.approve(id);
         }
-        vm.expectRevert(abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, id));
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ProposalExecutionForbidden.selector, id)
+        );
         emergencyMultisig.execute(id, "ipfs://", actions);
     }
 }

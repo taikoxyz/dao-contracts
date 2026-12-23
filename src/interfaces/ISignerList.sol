@@ -22,20 +22,30 @@ interface ISignerList {
     /// @notice Given an address, determines whether it is a listed signer or a wallet appointed by a listed owner.
     /// @dev NOTE: This function will only resolve based on the current state. Do not use it as an alias of `isListedAtBock()`.
     /// @return listedOrAppointedByListed If resolved, whether the given address is currently listed as a member. False otherwise.
-    function isListedOrAppointedByListed(address _address) external returns (bool listedOrAppointedByListed);
+    function isListedOrAppointedByListed(address _address)
+        external
+        returns (bool listedOrAppointedByListed);
 
     /// @notice Given an address, determines the corresponding (listed) owner account and the appointed agent, if any.
     /// @param addr The address to check within the list of signers or appointed agents.
     /// @param blockNumber The block at which the list should be checked
     /// @return owner If resolved to an account, it contains the encryption owner's address. Returns address(0) otherwise.
-    function getListedEncryptionOwnerAtBlock(address addr, uint256 blockNumber) external returns (address owner);
+    function getListedEncryptionOwnerAtBlock(
+        address addr,
+        uint256 blockNumber
+    )
+        external
+        returns (address owner);
 
     /// @notice Given an address, determines the corresponding (listed) owner account and the appointed agent, if any.
     /// @param addr The address to check within the list of signers or appointed agents.
     /// @param blockNumber The block at which the list should be checked
     /// @return owner If addr is listed or appointed, it contains the encryption owner's address. Returns address(0) otherwise.
     /// @return agent If addr is listed or appointed, it contains the appointed agent's address, if any. Returns address(0) otherwise.
-    function resolveEncryptionAccountAtBlock(address addr, uint256 blockNumber)
+    function resolveEncryptionAccountAtBlock(
+        address addr,
+        uint256 blockNumber
+    )
         external
         returns (address owner, address agent);
 
