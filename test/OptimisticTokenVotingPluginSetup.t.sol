@@ -3,10 +3,13 @@ pragma solidity ^0.8.17;
 
 import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
 import { ITaikoL1 } from "../src/adapted-dependencies/ITaikoL1.sol";
+import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
 import {
     OptimisticTokenVotingPluginSetup
 } from "../src/setup/OptimisticTokenVotingPluginSetup.sol";
 import { ERC20Mock } from "./mocks/ERC20Mock.sol";
+import { GovernanceERC20Mock } from "./mocks/GovernanceERC20Mock.sol";
+import { TaikoL1Mock } from "./mocks/TaikoL1Mock.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
 import { PermissionLib } from "@aragon/osx/core/permission/PermissionLib.sol";
@@ -607,6 +610,201 @@ contract OptimisticTokenVotingPluginSetupTest is Test {
         assertEq(_preparedSetupData.permissions[4].permissionId, keccak256("PROPOSER_PERMISSION"));
 
         // no more: no minted token
+    }
+
+    /// @dev Installs the plugin on the DAO with a token that the plugin can read, and applies the
+    /// permissions that the setup asks for, as the PluginSetupProcessor does
+    function _install() internal returns (OptimisticTokenVotingPlugin plugin) {
+        // As on a real chain, where the timestamp is far greater than the block number
+        vm.warp(1_700_000_000);
+        vm.roll(20_000_000);
+
+        GovernanceERC20Mock token = new GovernanceERC20Mock(address(dao));
+        token.mintAndDelegate(alice, 10 ether);
+        tokenSettings = OptimisticTokenVotingPluginSetup.TokenSettings({
+            addr: address(token), name: "", symbol: ""
+        });
+        votingSettings.minDuration = 0;
+        votingSettings.skipL2 = true;
+
+        (address _plugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) = pluginSetup.prepareInstallation(
+            address(dao),
+            pluginSetup.encodeInstallationParams(
+                OptimisticTokenVotingPluginSetup.InstallationParameters(
+                    votingSettings,
+                    tokenSettings,
+                    mintSettings,
+                    address(new TaikoL1Mock()),
+                    taikoBridge,
+                    stdProposalMinDuration,
+                    stdProposer,
+                    emergencyProposer
+                )
+            )
+        );
+        vm.prank(alice);
+        dao.applyMultiTargetPermissions(_preparedSetupData.permissions);
+
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 12);
+        plugin = OptimisticTokenVotingPlugin(_plugin);
+    }
+
+    function _expectUnauthorized(address _plugin, address _who) internal {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DaoUnauthorized.selector,
+                address(dao),
+                _plugin,
+                _who,
+                keccak256("PROPOSER_PERMISSION")
+            )
+        );
+    }
+
+    function test_TheInstalledPluginBindsTheStandardProposerToTheCondition() public {
+        OptimisticTokenVotingPlugin plugin = _install();
+        IDAO.Action[] memory actions = new IDAO.Action[](0);
+        bytes32 proposerPermission = keccak256("PROPOSER_PERMISSION");
+
+        // The DAO consults the condition: the permission depends on the duration
+        assertFalse(
+            dao.hasPermission(
+                address(plugin),
+                stdProposer,
+                proposerPermission,
+                abi.encodeCall(plugin.createProposal, ("", actions, 0, 0))
+            ),
+            "No immediate execution for the standard proposer"
+        );
+        assertFalse(
+            dao.hasPermission(
+                address(plugin),
+                stdProposer,
+                proposerPermission,
+                abi.encodeCall(plugin.createProposal, ("", actions, 0, stdProposalMinDuration - 1))
+            ),
+            "Below the minimum"
+        );
+        assertTrue(
+            dao.hasPermission(
+                address(plugin),
+                stdProposer,
+                proposerPermission,
+                abi.encodeCall(plugin.createProposal, ("", actions, 0, stdProposalMinDuration))
+            ),
+            "At the minimum"
+        );
+        assertFalse(
+            dao.hasPermission(address(plugin), stdProposer, proposerPermission, ""),
+            "Not without the call to check"
+        );
+        // The emergency proposer has no condition
+        assertTrue(dao.hasPermission(address(plugin), emergencyProposer, proposerPermission, ""));
+
+        // The standard proposer cannot create a proposal that is executed right away
+        vm.prank(stdProposer);
+        _expectUnauthorized(address(plugin), stdProposer);
+        plugin.createProposal("", actions, 0, 0);
+
+        // Nor one with a shorter veto period than the minimum
+        vm.prank(stdProposer);
+        _expectUnauthorized(address(plugin), stdProposer);
+        plugin.createProposal("", actions, 0, stdProposalMinDuration - 1);
+
+        // The minimum is fine, and the proposal goes through the veto period and the timelock
+        vm.prank(stdProposer);
+        uint256 proposalId = plugin.createProposal("", actions, 0, stdProposalMinDuration);
+        (bool open, bool executed,,,,,) = plugin.getProposal(proposalId);
+        assertTrue(open);
+        assertFalse(executed);
+        assertFalse(plugin.canExecute(proposalId));
+
+        // The emergency proposer can, and it is executed right away
+        vm.prank(emergencyProposer);
+        proposalId = plugin.createProposal("", actions, 0, 0);
+        (open, executed,,,,,) = plugin.getProposal(proposalId);
+        assertFalse(open);
+        assertTrue(executed);
+
+        // Nobody else can propose
+        vm.prank(alice);
+        _expectUnauthorized(address(plugin), alice);
+        plugin.createProposal("", actions, 0, stdProposalMinDuration);
+    }
+
+    function testFuzz_TheStandardProposerNeedsTheMinimumDuration(
+        uint64 _minDuration,
+        uint64 _duration
+    )
+        public
+    {
+        stdProposalMinDuration = uint64(bound(_minDuration, 1, 365 days));
+        _duration = uint64(bound(_duration, 0, 2 * 365 days));
+        OptimisticTokenVotingPlugin plugin = _install();
+        IDAO.Action[] memory actions = new IDAO.Action[](0);
+
+        vm.prank(stdProposer);
+        if (_duration < stdProposalMinDuration) _expectUnauthorized(address(plugin), stdProposer);
+        uint256 proposalId = plugin.createProposal("", actions, 0, _duration);
+
+        if (_duration < stdProposalMinDuration) return;
+        (bool open, bool executed,,,,,) = plugin.getProposal(proposalId);
+        assertTrue(open, "A veto period has started");
+        assertFalse(executed);
+    }
+
+    function test_TheConditionOfTheStandardProposerHasTheMinimumDuration() public {
+        bytes memory installationParams = pluginSetup.encodeInstallationParams(
+            OptimisticTokenVotingPluginSetup.InstallationParameters(
+                votingSettings,
+                tokenSettings,
+                mintSettings,
+                address(taikoL1),
+                taikoBridge,
+                stdProposalMinDuration,
+                stdProposer,
+                emergencyProposer
+            )
+        );
+        (address _plugin, IPluginSetup.PreparedSetupData memory _preparedSetupData) =
+            pluginSetup.prepareInstallation(address(dao), installationParams);
+
+        StandardProposalCondition condition =
+            StandardProposalCondition(_preparedSetupData.permissions[3].condition);
+        IDAO.Action[] memory actions = new IDAO.Action[](0);
+        bytes32 proposerPermission = keccak256("PROPOSER_PERMISSION");
+        assertFalse(
+            condition.isGranted(
+                _plugin,
+                stdProposer,
+                proposerPermission,
+                abi.encodeCall(
+                    OptimisticTokenVotingPlugin.createProposal,
+                    ("", actions, 0, stdProposalMinDuration - 1)
+                )
+            )
+        );
+        assertTrue(
+            condition.isGranted(
+                _plugin,
+                stdProposer,
+                proposerPermission,
+                abi.encodeCall(
+                    OptimisticTokenVotingPlugin.createProposal,
+                    ("", actions, 0, stdProposalMinDuration)
+                )
+            )
+        );
+        // No other permission of the installation depends on a condition
+        for (uint256 i; i < _preparedSetupData.permissions.length; i++) {
+            if (i == 3) continue;
+            assertEq(
+                uint256(_preparedSetupData.permissions[i].operation),
+                uint256(PermissionLib.Operation.Grant)
+            );
+            assertEq(_preparedSetupData.permissions[i].condition, PermissionLib.NO_CONDITION);
+        }
     }
 
     function test_PrepareInstallationReturnsTheProperPermissions_UseToken() public {

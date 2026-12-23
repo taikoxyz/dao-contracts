@@ -207,6 +207,7 @@ contract OptimisticTokenVotingPluginSetup is PluginSetup {
                 new StandardProposalCondition(installationParams.stdProposalMinDuration);
 
             // Proposer plugins can create proposals
+            // With the condition: Operation.Grant would ignore it
             permissions[3] = PermissionLib.MultiTargetPermission({
                 operation: PermissionLib.Operation.GrantWithCondition,
                 where: plugin,
