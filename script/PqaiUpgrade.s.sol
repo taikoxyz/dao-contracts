@@ -12,6 +12,7 @@ import { UpgradeChecks } from "../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
+import { Address } from "@openzeppelin/contracts/utils/Address.sol";
 import { Script, console2 as console } from "forge-std/Script.sol";
 
 /// @notice Deploys the contracts of the upgrade, prints the actions of each DAO proposal and checks the result. It only needs a deployer with gas: nothing changes on the DAO until its proposals are executed.
@@ -90,9 +91,8 @@ contract PqaiUpgradeScript is Script {
 
         actions_ = new IDAO.Action[](6);
         actions_[0] = _requireSettings(_checks, address(_d.registryV1));
-        actions_[1] = _action(
-            address(_checks),
-            abi.encodeCall(UpgradeChecks.requireDuration, (_d.multisig, _condition))
+        actions_[1] = _checkAction(
+            _checks, abi.encodeCall(UpgradeChecks.requireDuration, (_d.multisig, _condition))
         );
         actions_[2] = _action(
             address(_v2), abi.encodeCall(EncryptionRegistryV2.importAccounts, (_d.registryV1))
@@ -214,7 +214,8 @@ contract PqaiUpgradeScript is Script {
     }
 
     /// @notice Prints the rollback, and a warning for each member that has changed something since the switch: the first registry does not know it. An agent that was replaced, perhaps because its key leaked, would vote again.
-    /// @dev Make it when it is needed and not before. The members can correct their data on the first registry while the second one is in use, and this tells when nothing is left. The first registry rejects agents with code: a member with such an agent has to remove the old one there, and votes itself after the rollback.
+    /// @dev Make it when it is needed and not before. The members can correct their data on the first registry while the second one is in use, and then there is no warning about them. The first registry rejects agents with code: a member with such an agent has to remove the old one there, and votes itself after the rollback.
+    /// No warning does not mean that nothing is left if a member has left and come back since the switch. The first registry on mainnet is older than the rules for that, and this only sees what it has for each member today. In that case, deploy a new registry instead.
     /// @param _members Every member. See check()
     function printRollback(
         EncryptionRegistryV2 _v2,
@@ -225,6 +226,10 @@ contract PqaiUpgradeScript is Script {
         view
     {
         _print("Rollback of the registry", rollback(_v2, _checks));
+        console.log(
+            "Only for a council whose members have not left and come back since the switch."
+        );
+        console.log("Otherwise deploy a new registry: the warnings below do not cover that case.");
 
         EncryptionRegistry _v1 = deployment().registryV1;
         (address[] memory _voters, address[] memory _keys) = differences(_v2, _members);
@@ -241,6 +246,7 @@ contract PqaiUpgradeScript is Script {
     }
 
     /// @notice The members for whom the first registry does not have the same as the second one
+    /// @dev It compares what both have for the members, and not what the first one may still have for earlier agents. See printRollback()
     /// @param _members Every member. See check()
     /// @return voters_ Another account would vote for them, or nobody
     /// @return keys_ The emergency payloads would be encrypted for another X25519 key, or could not be
@@ -428,13 +434,26 @@ contract PqaiUpgradeScript is Script {
     {
         SignerList _signerList = deployment().signerList;
         (, uint16 _minLength) = _signerList.settings();
-        return _action(
-            address(_checks),
+        return _checkAction(
+            _checks,
             abi.encodeCall(
                 UpgradeChecks.requireSignerListSettings,
                 (_signerList, EncryptionRegistry(_registry), _minLength)
             )
         );
+    }
+
+    /// @dev It has to pass now too. The DAO does not notice a call to an address without code, so with a wrong address the proposal would pass unchecked.
+    function _checkAction(
+        UpgradeChecks _checks,
+        bytes memory _data
+    )
+        internal
+        view
+        returns (IDAO.Action memory)
+    {
+        Address.functionStaticCall(address(_checks), _data);
+        return _action(address(_checks), _data);
     }
 
     /// @dev The settings go together, so this one has the minimum length of today. See _requireSettings()

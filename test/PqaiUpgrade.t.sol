@@ -171,13 +171,58 @@ contract PqaiUpgradeTest is PqCouncilTest {
     }
 
     function test_RevertWhen_Proposal1_IsExecutedTwice() public {
-        _passEmergency(_proposal1());
-        vm.roll(block.number + 1);
         IDAO.Action[] memory actions = _proposal1();
+        _passEmergency(actions);
+        vm.roll(block.number + 1);
         uint256 id = _approveEmergency(actions);
         vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 0));
         emergencyMultisig.execute(id, "ipfs://", actions);
         _assertRegistry(address(v2));
+    }
+
+    /// @dev The DAO does not notice a call to an address without code, so a wrong address would leave out the checks
+    function test_RevertWhen_TheChecksAreAnotherAddress() public {
+        address[3] memory wrong = [address(0), address(0xc0de1e55), address(v2)];
+        for (uint256 i; i < wrong.length; i++) {
+            bytes memory reason =
+                wrong[i] == address(v2) ? bytes("") : bytes("Address: call to non-contract");
+            _expectRevert(reason);
+            script.proposal1(v2, condition, UpgradeChecks(wrong[i]));
+        }
+        _passEmergency(_proposal1());
+        for (uint256 i; i < wrong.length; i++) {
+            bytes memory reason =
+                wrong[i] == address(v2) ? bytes("") : bytes("Address: call to non-contract");
+            _expectRevert(reason);
+            script.rollback(v2, UpgradeChecks(wrong[i]));
+            _expectRevert(reason);
+            script.printRollback(v2, UpgradeChecks(wrong[i]), council);
+        }
+        _passRollback();
+        _assertRegistry(address(v1));
+    }
+
+    function _expectRevert(bytes memory _reason) internal {
+        if (_reason.length == 0) vm.expectRevert();
+        else vm.expectRevert(_reason);
+    }
+
+    /// @dev What would not pass is not even made
+    function test_RevertWhen_TheProposalsAreMadeAtTheWrongTime() public {
+        vm.expectRevert(UpgradeChecks.SignerListSettingsChanged.selector);
+        script.rollback(v2, checks);
+        for (uint32 i; i < 3; i += 2) {
+            _setDuration(DURATION - 1 days + i * 1 days);
+            vm.expectRevert(UpgradeChecks.ProposalDurationChanged.selector);
+            script.proposal1(v2, condition, checks);
+        }
+        _setDuration(DURATION);
+        _passEmergency(_proposal1());
+        vm.expectRevert(UpgradeChecks.SignerListSettingsChanged.selector);
+        script.proposal1(v2, condition, checks);
+        _passRollback();
+        vm.expectRevert(UpgradeChecks.SignerListSettingsChanged.selector);
+        script.rollback(v2, checks);
     }
 
     /// @dev The action that switches the registry sets the minimum length too. What the DAO changes while the proposal is pending must not be undone
@@ -462,7 +507,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _assertVotes(wallet, true);
     }
 
-    /// @dev The second registry has cleared the agent of Alice, and the first one has it
+    /// @dev The second registry has cleared the agent of Alice, and the first one has it. She can correct it there because nobody has called removeUnused() on it. The script cannot tell, so it always prints when to deploy a new registry instead
     function test_TheRollbackTellsWhoLeftAndCameBack() public {
         _passEmergency(_proposal1());
         _removeSigner(alice);
@@ -486,6 +531,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         v2.setOwnPublicKey("mine");
         vm.stopPrank();
         _assertDifferences("", "");
+        script.printRollback(v2, checks, council);
         voters[0] = alice;
         _passRollback();
         _assertVotes(alice, true);
