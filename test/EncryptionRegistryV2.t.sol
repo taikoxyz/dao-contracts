@@ -1786,7 +1786,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertFalse(v2.canVote(bob));
     }
 
-    /// @dev Known limit: the approval of the DAO is not repeated
+    /// @dev Known limit: the approval of the DAO is not repeated. PqaiUpgradeScript.check() warns about it
     function test_AnApprovedSafeThatGoesBackToEcdsaVotesUntilTheDaoActs() public {
         _switch();
         _migrateCouncil();
