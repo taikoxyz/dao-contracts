@@ -9,6 +9,7 @@ optimizer-runs = 200
 solc = "0.8.17"
 via_ir = false
 extra_output = ["storageLayout"] # Needed by script/gen-layouts.sh
+gas_limit = 10_000_000_000 # For the longest test. Newer versions of forge count more gas for it than the default allows
 
 # Same settings as taiko-mono's packages/protocol/foundry.toml
 [fmt]

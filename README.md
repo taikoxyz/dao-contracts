@@ -121,10 +121,10 @@ Given that smart contracts cannot possibly sign or decrypt data, the encryption 
 
 What a signer registered stays after it leaves the [Signer List](#signer-list), until the registry is cleaned. `removeUnused()` cleans it: it deletes the agent and the public key of every account that is not a signer at that moment. Anyone can call it, and `SignerList.addSigners()` calls it after adding the new signers. `SignerList.removeSigners()` does not call it.
 
-- Until the clean-up, the agent of a signer that left still approves for it the proposals that were created before it left. After the clean-up, only the signer itself can approve them.
-- A signer that is added back after a clean-up has nothing registered, and registers again.
-- A signer that is added back before any clean-up keeps its agent and its public key. To make it register again, call `removeUnused()` between `removeSigners()` and `addSigners()`.
-- The agent of a signer that left can be appointed by another signer at any time.
+- The agent of a signer that left can be appointed by another signer at any time. This deletes at once what the signer that left had registered, as a clean-up does.
+- Until one of the two happens, the agent of a signer that left still approves for it the proposals that were created before it left. Afterwards, only the signer itself can approve them.
+- A signer that is added back after a clean-up, or after another signer has appointed its agent, has nothing registered, and registers again.
+- A signer that is added back before that keeps its agent and its public key. To make it register again, call `removeUnused()` between `removeSigners()` and `addSigners()`.
 - An agent that becomes a signer itself stops being an agent, because a signer only votes for itself.
 
 Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-file#encryption-steps) to read more about the encryption architecture.
