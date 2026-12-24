@@ -1,6 +1,6 @@
 name: AI review
 
-# Which AIs review, and when, is set for the whole organization: https://github.com/taikoxyz/ai-review
+# Which AIs review, and when, is set for the whole organization: https://github.com/taikoxyz/pr-ai-review
 # Comment `/review` on a pull request to ask for a review.
 
 on:
@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: taikoxyz/ai-review/.github/workflows/review.yml@main
+    uses: taikoxyz/pr-ai-review/.github/workflows/review.yml@main
     with:
       reviewers: ${{ vars.AI_REVIEWERS }}
     secrets:
