@@ -231,6 +231,17 @@ Next, customize the values of `.env` and optionally `.env.test`.
 
 The env.example file contains descriptions for all the initial settings. You don't need all of these right away but should review prior to fork tests and deployments
 
+### AI reviews
+
+DeepSeek reviews every pull request from a branch of this repository once it is marked as ready, and again after each push. It skips drafts and the pull requests of bots.
+
+People with write access can ask Claude or OpenAI for a review too:
+
+- Set the label `review:claude` or `review:openai`.
+- Or comment `/review claude` or `/review openai`. A pull request from a fork needs the comment.
+
+An AI review does not count as an approval. [`.github/ai-review.md`](.github/ai-review.md) tells the AIs what matters in this repository, and [pr-ai-review](https://github.com/taikoxyz/pr-ai-review) holds the setup for the whole organization.
+
 ## Deployment
 
 Deployments are done using the [TaikoDaoFactory](./src/factory/TaikoDaoFactory.sol). This is a singleton contract that will:
