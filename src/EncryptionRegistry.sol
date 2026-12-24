@@ -106,23 +106,23 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         return _account;
     }
 
-    /// @notice Removes the addresses on accountList which are not a signer on the SignerList, along with their appointed agent and their public key. Unappoints the agents that have become signers.
+    /// @notice Removes the addresses on accountList which are not a signer on the SignerList, along with their appointed agent and their public key. The same for the signers whose agent has become a signer: they register again.
     /// @dev SignerList.addSigners() calls it after adding the signers, which is the only way for an appointed agent to become a signer. Anyone can call it.
     /// @dev SignerList.removeSigners() does not call it: an account that is removed and added back with no call in between keeps its agent and its public key, unless another signer has appointed that agent. See appointAgent().
+    /// @dev It also decides who votes on the proposals that are open. An emergency payload that was encrypted for an agent can only be read by it, and from then on the signer that appointed it is the one that votes. See the README.
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
             address _account = accountList[i];
-            if (!addresslist.isListed(_account)) {
+            address _agent = accounts[_account].appointedAgent;
+            // An agent that has become a signer only votes for itself: nobody could vote for the account that appointed it
+            if (
+                !addresslist.isListed(_account)
+                    || (_agent != address(0) && addresslist.isListed(_agent))
+            ) {
+                // Another account takes its place on the list
                 _forget(_account);
-                // Swap it with the last element and remove it
-                accountList[i] = accountList[accountList.length - 1];
-                accountList.pop();
                 continue;
             }
-
-            // A signer only votes for itself: nobody could vote for the account that appointed it
-            address _agent = accounts[_account].appointedAgent;
-            if (_agent != address(0) && addresslist.isListed(_agent)) _forget(_account);
             unchecked {
                 i++;
             }
@@ -171,7 +171,7 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         emit AgentAppointed(_account, _newAgent);
     }
 
-    /// @dev Clears the agent and the public key of an account, and emits an event for each of them that it had. The account registers again if it is a signer, or when it becomes one.
+    /// @dev Clears the agent and the public key of an account, emits an event for each of them that it had, and takes it off accountList, so that SignerList.getEncryptionAgents() does not return it without a public key. The account registers again if it is a signer, or when it becomes one.
     function _forget(address _account) internal {
         RegisteredAccount memory _registered = accounts[_account];
         if (_registered.appointedAgent != address(0)) {
@@ -182,5 +182,17 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
             emit PublicKeySet(_account, bytes32(0));
         }
         delete accounts[_account];
+
+        for (uint256 i = 0; i < accountList.length;) {
+            if (accountList[i] == _account) {
+                // Swap it with the last element and remove it
+                accountList[i] = accountList[accountList.length - 1];
+                accountList.pop();
+                return;
+            }
+            unchecked {
+                i++;
+            }
+        }
     }
 }

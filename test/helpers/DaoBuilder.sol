@@ -3,6 +3,7 @@ pragma solidity ^0.8.17;
 
 import { EmergencyMultisig } from "../../src/EmergencyMultisig.sol";
 import { EncryptionRegistry } from "../../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../../src/EncryptionRegistryV2.sol";
 import { Multisig } from "../../src/Multisig.sol";
 import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlugin.sol";
 import { SignerList, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID } from "../../src/SignerList.sol";
@@ -19,6 +20,10 @@ import {
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { RATIO_BASE } from "@aragon/osx/plugins/utils/Ratio.sol";
 import { Test } from "forge-std/Test.sol";
+
+/// @dev When this address has code, the DAO's are built with the second version of the registry. It lets a suite run again on it, however many builders its tests create.
+address constant BUILD_WITH_REGISTRY_V2 =
+    address(uint160(uint256(keccak256("BUILD_WITH_REGISTRY_V2"))));
 
 contract DaoBuilder is Test {
     address immutable DAO_BASE = address(new DAO());
@@ -260,7 +265,9 @@ contract DaoBuilder is Test {
                     address(SIGNER_LIST_BASE), abi.encodeCall(SignerList.initialize, (dao, signers))
                 )
             );
-            encryptionRegistry = new EncryptionRegistry(signerList);
+            encryptionRegistry = BUILD_WITH_REGISTRY_V2.code.length == 0
+                ? new EncryptionRegistry(signerList)
+                : EncryptionRegistry(address(new EncryptionRegistryV2(signerList)));
             dao.grant(address(signerList), address(this), UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
             signerList.updateSettings(
                 SignerList.Settings(encryptionRegistry, uint16(signers.length))

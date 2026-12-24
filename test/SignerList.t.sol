@@ -41,7 +41,7 @@ contract SignerListTest is AragonTest {
     event SignersAdded(address[] signers);
     event SignersRemoved(address[] signers);
 
-    function setUp() public {
+    function setUp() public virtual {
         vm.startPrank(alice);
 
         builder = new DaoBuilder();
