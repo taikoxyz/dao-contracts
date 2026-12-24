@@ -8,6 +8,7 @@ import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
 import { Multisig } from "../src/Multisig.sol";
 import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.sol";
 import { SignerList } from "../src/SignerList.sol";
+import { UpgradeChecks } from "../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
@@ -16,6 +17,7 @@ import { Script, console2 as console } from "forge-std/Script.sol";
 /// @notice Deploys the contracts of the upgrade, prints the actions of each DAO proposal and checks the result. It only needs a deployer with gas: nothing changes on the DAO until its proposals are executed.
 /// @dev forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --broadcast --verify (plus the signer flags)
 ///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
+///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "printRollback(address,address,address[])" <registry> <checks> "[<member>,...]"
 contract PqaiUpgradeScript is Script {
     struct Deployment {
         DAO dao;
@@ -46,30 +48,37 @@ contract PqaiUpgradeScript is Script {
         require(address(deployment().signerList).code.length != 0, "The DAO is not on this network");
 
         vm.startBroadcast();
-        (EncryptionRegistryV2 _v2, StandardProposalCondition _condition) = deploy();
+        (EncryptionRegistryV2 _v2, StandardProposalCondition _condition, UpgradeChecks _checks) =
+            deploy();
         vm.stopBroadcast();
 
         console.log("EncryptionRegistryV2", address(_v2));
         console.log("StandardProposalCondition", address(_condition));
+        console.log("UpgradeChecks", address(_checks));
         console.log("Members that have to register again:", unregistered(deployment().registryV1));
-        _print("Proposal 1", proposal1(_v2, _condition));
-        _print("Rollback of the registry", rollback(_v2));
+        _print("Proposal 1", proposal1(_v2, _condition, _checks));
     }
 
     function deploy()
         public
-        returns (EncryptionRegistryV2 v2_, StandardProposalCondition condition_)
+        returns (
+            EncryptionRegistryV2 v2_,
+            StandardProposalCondition condition_,
+            UpgradeChecks checks_
+        )
     {
         Deployment memory _d = deployment();
         v2_ = new EncryptionRegistryV2(_d.signerList);
         (,, uint32 _duration,,) = _d.multisig.multisigSettings();
         condition_ = new StandardProposalCondition(_duration);
+        checks_ = new UpgradeChecks();
     }
 
-    /// @notice Switches the registry and puts the minimum duration of the standard proposals in force. In this order.
+    /// @notice Switches the registry and puts the minimum duration of the standard proposals in force. In this order. If the DAO changes the settings that it relies on before the execution, it reverts: then deploy and make it again.
     function proposal1(
         EncryptionRegistryV2 _v2,
-        StandardProposalCondition _condition
+        StandardProposalCondition _condition,
+        UpgradeChecks _checks
     )
         public
         view
@@ -79,15 +88,20 @@ contract PqaiUpgradeScript is Script {
         address _plugin = address(_d.optimisticPlugin);
         address _multisig = address(_d.multisig);
 
-        actions_ = new IDAO.Action[](4);
-        actions_[0] = _action(
+        actions_ = new IDAO.Action[](6);
+        actions_[0] = _requireSettings(_checks, address(_d.registryV1));
+        actions_[1] = _action(
+            address(_checks),
+            abi.encodeCall(UpgradeChecks.requireDuration, (_d.multisig, _condition))
+        );
+        actions_[2] = _action(
             address(_v2), abi.encodeCall(EncryptionRegistryV2.importAccounts, (_d.registryV1))
         );
-        actions_[1] = _useRegistry(address(_v2));
+        actions_[3] = _useRegistry(address(_v2));
         // Granting with a condition reverts while there is a grant without one
-        actions_[2] =
+        actions_[4] =
             _action(address(_d.dao), abi.encodeCall(_d.dao.revoke, (_plugin, _multisig, PROPOSER)));
-        actions_[3] = _action(
+        actions_[5] = _action(
             address(_d.dao),
             abi.encodeCall(_d.dao.grantWithCondition, (_plugin, _multisig, PROPOSER, _condition))
         );
@@ -96,6 +110,7 @@ contract PqaiUpgradeScript is Script {
     /// @notice Starts or extends the requirement of post-quantum seats for the given members. Zero and an empty list end it.
     /// @dev Review the new key or wallet of each member and agent before: isPqSeat() does not see them.
     /// A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here too. If the same proposal changes these settings, compare them by hand.
+    /// The approvals that were given before the execution still count, also the ones of ECDSA keys. Look at the open proposals of both multisigs before executing it.
     function proposal2(
         EncryptionRegistryV2 _v2,
         uint64 _until,
@@ -131,6 +146,8 @@ contract PqaiUpgradeScript is Script {
         _print("Proposal 2", proposal2(_v2, _until, _members));
         // Everybody can vote after the end
         if (_until == 0) return;
+        console.log("Approvals that were given before the execution still count.");
+        console.log("Settle the open proposals of both multisigs before.");
 
         SignerList _signerList = deployment().signerList;
         for (uint256 i = 0; i < _members.length; i++) {
@@ -181,14 +198,95 @@ contract PqaiUpgradeScript is Script {
     }
 
     /// @notice Goes back to the first registry, with the data that it holds by then. It also ends the requirement, which would otherwise be in force again if the DAO returned to this registry.
-    function rollback(EncryptionRegistryV2 _v2)
+    /// @dev Use printRollback(), which tells for whom the first registry has other data.
+    function rollback(
+        EncryptionRegistryV2 _v2,
+        UpgradeChecks _checks
+    )
         public
         view
         returns (IDAO.Action[] memory actions_)
     {
-        actions_ = new IDAO.Action[](2);
-        actions_[0] = proposal2(_v2, 0, new address[](0))[0];
-        actions_[1] = _useRegistry(address(deployment().registryV1));
+        actions_ = new IDAO.Action[](3);
+        actions_[0] = _requireSettings(_checks, address(_v2));
+        actions_[1] = proposal2(_v2, 0, new address[](0))[0];
+        actions_[2] = _useRegistry(address(deployment().registryV1));
+    }
+
+    /// @notice Prints the rollback, and a warning for each member that has changed something since the switch: the first registry does not know it. An agent that was replaced, perhaps because its key leaked, would vote again.
+    /// @dev Make it when it is needed and not before. The members can correct their data on the first registry while the second one is in use, and this tells when nothing is left. The first registry rejects agents with code: a member with such an agent has to remove the old one there, and votes itself after the rollback.
+    /// @param _members Every member. See check()
+    function printRollback(
+        EncryptionRegistryV2 _v2,
+        UpgradeChecks _checks,
+        address[] memory _members
+    )
+        external
+        view
+    {
+        _print("Rollback of the registry", rollback(_v2, _checks));
+
+        EncryptionRegistry _v1 = deployment().registryV1;
+        (address[] memory _voters, address[] memory _keys) = differences(_v2, _members);
+        for (uint256 i = 0; i < _voters.length; i++) {
+            address _voter = voterOn(_v1, _voters[i]);
+            console.log("WARNING: another account would vote for the member", _voters[i]);
+            console.log("  now:  ", voterOn(EncryptionRegistry(address(_v2)), _voters[i]));
+            if (_voter == address(0)) console.log("  after: nobody");
+            else console.log("  after:", _voter);
+        }
+        for (uint256 i = 0; i < _keys.length; i++) {
+            console.log("WARNING: another X25519 key for the member", _keys[i]);
+        }
+    }
+
+    /// @notice The members for whom the first registry does not have the same as the second one
+    /// @param _members Every member. See check()
+    /// @return voters_ Another account would vote for them, or nobody
+    /// @return keys_ The emergency payloads would be encrypted for another X25519 key, or could not be
+    function differences(
+        EncryptionRegistryV2 _v2,
+        address[] memory _members
+    )
+        public
+        view
+        returns (address[] memory voters_, address[] memory keys_)
+    {
+        _requireAllMembers(_members);
+        EncryptionRegistry _v1 = deployment().registryV1;
+        EncryptionRegistry _current = EncryptionRegistry(address(_v2));
+
+        voters_ = new address[](_members.length);
+        keys_ = new address[](_members.length);
+        uint256 _voters;
+        uint256 _keys;
+        for (uint256 i = 0; i < _members.length; i++) {
+            address _member = _members[i];
+            if (voterOn(_v1, _member) != voterOn(_current, _member)) {
+                voters_[_voters++] = _member;
+            }
+            (, bytes32 _before) = _v1.accounts(_member);
+            (, bytes32 _now) = _current.accounts(_member);
+            if (_before != _now) keys_[_keys++] = _member;
+        }
+        assembly {
+            mstore(voters_, _voters)
+            mstore(keys_, _keys)
+        }
+    }
+
+    /// @notice Who votes for a member if the SignerList uses the given registry. Zero if nobody can, because its agent is a member too and only votes for itself. It does not consider the requirement, which the rollback ends.
+    function voterOn(
+        EncryptionRegistry _registry,
+        address _member
+    )
+        public
+        view
+        returns (address)
+    {
+        (address _agent,) = _registry.accounts(_member);
+        if (_agent == address(0)) return _member;
+        return deployment().signerList.isListed(_agent) ? address(0) : _agent;
     }
 
     /// @notice How many members have to register on the second version, or again if this is about the first one: they have no X25519 key, so the emergency payloads cannot be encrypted for them.
@@ -221,11 +319,7 @@ contract PqaiUpgradeScript is Script {
         returns (uint256 ready_, uint256 unregistered_)
     {
         Deployment memory _d = deployment();
-        _requireDistinct(_members);
-        for (uint256 i = 0; i < _members.length; i++) {
-            require(_d.signerList.isListed(_members[i]), "Not a member");
-        }
-        require(_members.length == _d.signerList.addresslistLength(), "A member is missing");
+        _requireAllMembers(_members);
 
         (EncryptionRegistry _current, uint16 _minLength) = _d.signerList.settings();
         require(address(_current) == address(_v2), "The SignerList uses another registry");
@@ -279,6 +373,15 @@ contract PqaiUpgradeScript is Script {
         );
     }
 
+    function _requireAllMembers(address[] memory _members) internal view {
+        SignerList _signerList = deployment().signerList;
+        _requireDistinct(_members);
+        for (uint256 i = 0; i < _members.length; i++) {
+            require(_signerList.isListed(_members[i]), "Not a member");
+        }
+        require(_members.length == _signerList.addresslistLength(), "A member is missing");
+    }
+
     function _requireDistinct(address[] memory _members) internal pure {
         for (uint256 i = 0; i < _members.length; i++) {
             for (uint256 j = 0; j < i; j++) {
@@ -314,6 +417,27 @@ contract PqaiUpgradeScript is Script {
         );
     }
 
+    /// @dev Stops the proposal if the DAO changes the settings of the SignerList after it is made, because _useRegistry() would undo it. Then make it again.
+    function _requireSettings(
+        UpgradeChecks _checks,
+        address _registry
+    )
+        internal
+        view
+        returns (IDAO.Action memory)
+    {
+        SignerList _signerList = deployment().signerList;
+        (, uint16 _minLength) = _signerList.settings();
+        return _action(
+            address(_checks),
+            abi.encodeCall(
+                UpgradeChecks.requireSignerListSettings,
+                (_signerList, EncryptionRegistry(_registry), _minLength)
+            )
+        );
+    }
+
+    /// @dev The settings go together, so this one has the minimum length of today. See _requireSettings()
     function _useRegistry(address _registry) internal view returns (IDAO.Action memory) {
         SignerList _signerList = deployment().signerList;
         (, uint16 _minLength) = _signerList.settings();

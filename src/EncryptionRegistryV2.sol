@@ -10,10 +10,17 @@ import { ISignerList } from "./interfaces/ISignerList.sol";
 import { ERC165 } from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/// @dev The part of a Safe that tells who controls it
+/// @dev The part of a Safe (1.1.1 or later) that tells who controls it
 interface ISafe {
     function getOwners() external view returns (address[] memory);
     function getThreshold() external view returns (uint256);
+    function getModulesPaginated(
+        address start,
+        uint256 pageSize
+    )
+        external
+        view
+        returns (address[] memory array, address next);
 }
 
 /// @title EncryptionRegistryV2
@@ -180,11 +187,10 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         address[] memory _list = _from.getRegisteredAccounts();
         for (uint256 i = 0; i < _list.length; i++) {
             address _account = _list[i];
-            if (!signerList.isListed(_account)) continue;
-
             (address _agent, bytes32 _publicKey) = _from.accounts(_account);
             // See removeUnused()
-            if (_isAgentListed(_agent)) (_agent, _publicKey) = (address(0), 0);
+            if (!signerList.isListed(_account) || _isAgentListed(_agent)) continue;
+
             accountList.push(_account);
             accounts[_account] = RegisteredAccount(_agent, _publicKey);
             emit AgentAppointed(_account, _agent);
@@ -234,6 +240,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
 
     /// @notice Erases the agent and the keys of the accounts that are not a signer on the SignerList, and of the signers whose agent has become a signer too
     /// @dev Called by SignerList.addSigners() on the registry in use, after adding them. Anyone can call it, for example after the DAO removes signers.
+    /// It also decides who votes on the proposals that are open. An emergency payload that was encrypted for an agent can only be read by it, and from then on the signer that appointed it is the one that votes. See the README.
     /// It cannot tell who left and came back while the SignerList used another registry. After a rollback, deploy a new contract and import again instead of returning to this one.
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
@@ -241,19 +248,17 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
             // A signer that comes back must not get its old agent back. SignerList.removeSigners() does not call this function, so what a signer has when it is added is from its previous time.
             // What it has registered in the same block is new, because only a signer can register. What was imported in the same block may be old.
             // Within one block, a signer that is removed and added has not left, unless this runs in between
+            // An agent that becomes a signer only votes for itself. Without the last condition, the signer that appointed it could not vote
             if (
                 !signerList.isListed(_account)
                     || (registeredAtBlock[_account] != block.number
                         && !signerList.isListedAtBlock(_account, block.number - 1))
+                    || _isAgentListed(accounts[_account].appointedAgent)
             ) {
+                // Another account takes its place on the list
                 _forget(_account);
-                // Swap it with the last element and remove it
-                accountList[i] = accountList[accountList.length - 1];
-                accountList.pop();
                 continue;
             }
-            // An agent that becomes a signer only votes for itself. Without this, the signer that appointed it could not vote
-            if (_isAgentListed(accounts[_account].appointedAgent)) _forget(_account);
             unchecked {
                 i++;
             }
@@ -355,7 +360,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         return _agent == address(0) ? _account : _agent;
     }
 
-    /// @dev A Safe is controlled by ECDSA keys if the owners that they control reach its threshold. Any other account with code is taken as post-quantum, because its signers cannot be known from here. This includes an EOA that retired its first key: the new one may be an ECDSA key too (EIP-8141), and it is not readable from another contract. People have to review the accounts of a seat before the DAO approves it, and the ones that its member appoints later.
+    /// @dev A Safe is controlled by ECDSA keys if the owners that they control reach its threshold, or if it has a module enabled. Any other account with code is taken as post-quantum, because its signers cannot be known from here. This includes an EOA that retired its first key: the new one may be an ECDSA key too (EIP-8141), and it is not readable from another contract. People have to review the accounts of a seat before the DAO approves it, and the ones that its member appoints later.
     function _isEcdsaControlled(
         address _account,
         uint256 _depth
@@ -370,6 +375,8 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         if (_threshold == 0) return false;
         // Too many nested Safes to tell
         if (_depth == 0) return true;
+        // A module acts for the Safe without its owners, and may have an ECDSA key of its own. It cannot be told from here
+        if (!_hasNoModules(_account)) return true;
 
         (bool _ok, uint256[] memory _owners) = _ownersOf(_account);
         // It looks like a Safe, and the answer is not an array or is too long. It must not pass for another kind of wallet
@@ -418,6 +425,17 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         return (true, abi.decode(_data, (uint256[])));
     }
 
+    /// @dev False also if the Safe does not answer as expected
+    function _hasNoModules(address _safe) internal view returns (bool) {
+        // Safe keeps its modules in a linked list that starts and ends with this address
+        address _sentinel = address(1);
+        (bool _ok, bytes memory _data) = _safe.staticcall{
+            gas: SAFE_CALL_GAS
+        }(abi.encodeCall(ISafe.getModulesPaginated, (_sentinel, 1)));
+        // The only encoding of an empty array, followed by the end of the list
+        return _ok && keccak256(_data) == keccak256(abi.encode(new address[](0), _sentinel));
+    }
+
     /// @dev Replaces the agent of an account, or removes it (zero), and erases its keys. As on the first version, AgentAppointed stands for both
     function _setAgent(address _account, address _agent) internal {
         delete registeredAppointerOf[accounts[_account].appointedAgent];
@@ -428,7 +446,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         emit AgentAppointed(_account, _agent);
     }
 
-    /// @dev Erases all that an account has registered. Same events as on the first version, one for each thing that it had
+    /// @dev Erases all that an account has registered, and takes it off the list. Same events as on the first version, one for each thing that it had
     function _forget(address _account) internal {
         RegisteredAccount memory _registered = accounts[_account];
         if (_registered.appointedAgent != address(0)) {
@@ -439,6 +457,14 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         if (pqPublicKeys[_account].length != 0) emit PqPublicKeySet(_account, "");
         delete accounts[_account];
         delete pqPublicKeys[_account];
+
+        for (uint256 i = 0; i < accountList.length; i++) {
+            if (accountList[i] != _account) continue;
+            // Swap it with the last element and remove it
+            accountList[i] = accountList[accountList.length - 1];
+            accountList.pop();
+            return;
+        }
     }
 
     function _setPublicKey(address _account, bytes32 _publicKey) internal onlyInUse {

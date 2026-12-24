@@ -242,6 +242,9 @@ contract CouncilSeatsTest is AragonTest {
         assertEq(approvals, 5);
 
         // The recipients of the emergency payloads: each signer that registered, once
+        assertEq(signerList.getEncryptionAgents().length, 0, "david has to register again");
+        vm.prank(david);
+        registry.setOwnPublicKey("mine");
         address[] memory recipients = signerList.getEncryptionAgents();
         assertEq(recipients.length, 1);
         assertEq(recipients[0], david);
@@ -260,6 +263,55 @@ contract CouncilSeatsTest is AragonTest {
         vm.prank(david);
         registry.appointAgent(agent);
         _assertVoter(id, emergencyId, david, agent);
+    }
+
+    /// @dev The payload was encrypted for the agent, and the vote of the seat is needed. The agent shows the actions to david, who can compare them with the hash of the proposal
+    function test_AnOpenEmergencyProposalPassesAfterAnAgentBecomesASigner() public {
+        vm.startPrank(alice);
+        dao.grant(
+            address(emergencyMultisig),
+            alice,
+            emergencyMultisig.UPDATE_MULTISIG_SETTINGS_PERMISSION_ID()
+        );
+        // Everyone has to approve
+        emergencyMultisig.updateMultisigSettings(
+            EmergencyMultisig.MultisigSettings({
+                onlyListed: true,
+                minApprovals: 4,
+                signerList: signerList,
+                proposalExpirationPeriod: 10 days
+            })
+        );
+        vm.stopPrank();
+        vm.roll(block.number + 1);
+
+        IDAO.Action[] memory actions = new IDAO.Action[](0);
+        bytes32 hash = emergencyMultisig.hashActions(actions);
+        vm.prank(alice);
+        uint256 id = emergencyMultisig.createProposal(
+            "ipfs://payload", keccak256("ipfs://"), hash, optimisticPlugin, false
+        );
+        for (uint256 i; i < 3; i++) {
+            vm.prank([alice, bob, carol][i]);
+            emergencyMultisig.approve(id);
+        }
+        _addSigner(agent);
+
+        // The former agent was not a signer when the proposal was created. Its vote does not count for anyone
+        assertFalse(emergencyMultisig.canExecute(id));
+        vm.prank(agent);
+        vm.expectRevert(
+            abi.encodeWithSelector(EmergencyMultisig.ApprovalCastForbidden.selector, id, agent)
+        );
+        emergencyMultisig.approve(id);
+
+        // david does, and executes the actions that the agent has shown him
+        uint256 relayed = optimisticPlugin.proposalCount();
+        vm.startPrank(david);
+        emergencyMultisig.approve(id);
+        emergencyMultisig.execute(id, "ipfs://", actions);
+        vm.stopPrank();
+        assertEq(optimisticPlugin.proposalCount(), relayed + 1, "Relayed and executed");
     }
 
     function test_AnEmergencyProposalPassesWithTheVotesOfAllTheSeatsAfterAnAgentBecomesASigner()

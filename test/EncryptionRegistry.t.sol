@@ -1264,7 +1264,7 @@ contract EncryptionRegistryTest is AragonTest {
 
         _assertForgotten(david);
         assertEq(registry.appointerOf(AGENT_1), address(0));
-        assertEq(registry.getRegisteredAccounts().length, 1, "david stays on the list");
+        assertEq(registry.getRegisteredAccounts().length, 0, "david has nothing registered");
 
         // The former agent only acts for itself
         vm.startPrank(AGENT_1);
@@ -1281,6 +1281,7 @@ contract EncryptionRegistryTest is AragonTest {
         registry.appointAgent(AGENT_2);
         vm.stopPrank();
         assertEq(registry.appointerOf(AGENT_2), david);
+        assertEq(registry.getRegisteredAccounts().length, 2);
 
         // Removing the former agent from the signers does not bring the appointment back
         vm.prank(alice);
@@ -1320,7 +1321,65 @@ contract EncryptionRegistryTest is AragonTest {
         assertEq(other.getAppointedAgent(david), david);
         // The agents that are not signers stay
         assertEq(other.appointerOf(AGENT_2), bob);
-        assertEq(other.getRegisteredAccounts().length, 2);
+        assertEq(other.getRegisteredAccounts().length, 1);
+        assertEq(other.accountList(0), bob);
+    }
+
+    /// @dev Nobody can encrypt for an address without a key. The recipients are the signers that have registered something, however the others lost what they had
+    function test_ASignerThatLostItsRecordsIsNotARecipient() public {
+        SignerList signerList = _newCouncil();
+        vm.prank(alice);
+        registry.setOwnPublicKey(bytes32(uint256(1)));
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        vm.prank(carol);
+        registry.setOwnPublicKey(bytes32(uint256(3)));
+
+        // Another signer appoints the agent of david, who has left. Carol takes his place on the list
+        vm.prank(alice);
+        signerList.removeSigners(_one(david));
+        vm.prank(bob);
+        registry.appointAgent(AGENT_1);
+        address[] memory registered = registry.getRegisteredAccounts();
+        assertEq(registered.length, 3);
+        assertEq(registered[0], alice);
+        assertEq(registered[1], carol);
+        assertEq(registered[2], bob);
+
+        // He comes back before any clean-up. The one of addSigners() finds that he is a signer
+        vm.prank(alice);
+        signerList.addSigners(_one(david));
+        _assertRecipients(signerList, alice, carol, AGENT_1);
+        vm.prank(david);
+        registry.setOwnPublicKey(bytes32(uint256(44)));
+        assertEq(signerList.getEncryptionAgents().length, 4);
+        assertEq(signerList.getEncryptionAgents()[3], david);
+
+        // The agent of bob becomes a signer
+        vm.prank(alice);
+        signerList.addSigners(_one(AGENT_1));
+        _assertRecipients(signerList, alice, carol, david);
+        vm.prank(AGENT_1);
+        registry.setOwnPublicKey(bytes32(uint256(11)));
+        assertEq(signerList.getEncryptionAgents().length, 4);
+        assertEq(signerList.getEncryptionAgents()[3], AGENT_1);
+    }
+
+    function _assertRecipients(
+        SignerList _list,
+        address _a,
+        address _b,
+        address _c
+    )
+        internal
+    {
+        address[] memory recipients = _list.getEncryptionAgents();
+        assertEq(recipients.length, 3);
+        assertEq(recipients[0], _a);
+        assertEq(recipients[1], _b);
+        assertEq(recipients[2], _c);
     }
 
     /// @dev Whoever follows the events has to end up with what the registry returns, whatever the reason of the clean-up

@@ -8,6 +8,7 @@ import { EncryptionRegistryV2 } from "../../src/EncryptionRegistryV2.sol";
 import { Multisig } from "../../src/Multisig.sol";
 import { OptimisticTokenVotingPlugin } from "../../src/OptimisticTokenVotingPlugin.sol";
 import { SignerList } from "../../src/SignerList.sol";
+import { UpgradeChecks } from "../../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../../src/conditions/StandardProposalCondition.sol";
 import { VmState } from "../base/PqCouncilTest.sol";
 import { DeployedEncryptionRegistry } from "../deployed/DeployedEncryptionRegistry.sol";
@@ -20,6 +21,8 @@ interface ISafeOwners {
     function getThreshold() external view returns (uint256);
     function nonce() external view returns (uint256);
     function approveHash(bytes32 hash) external;
+    function enableModule(address module) external;
+    function disableModule(address prevModule, address module) external;
     function getTransactionHash(
         address to,
         uint256 value,
@@ -70,9 +73,12 @@ contract PqaiUpgradeMainnetForkTest is Test {
     address[] voters;
     EncryptionRegistryV2 v2;
     StandardProposalCondition condition;
+    UpgradeChecks checks;
 
     function setUp() public {
         if (block.chainid != 1) {
+            // `make test-fork` must not pass without testing anything
+            require(!vm.envOr("TEST_FORK", false), "RPC_URL is not a mainnet endpoint");
             vm.skip(true);
             return;
         }
@@ -85,7 +91,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
             signerList.addresslistLength(),
             "Every member must have registered a key"
         );
-        (v2, condition) = new PqaiUpgradeScript().deploy();
+        (v2, condition, checks) = new PqaiUpgradeScript().deploy();
     }
 
     /// @notice The local tests start from a copy of the live registry. Only the hash of the sources differs
@@ -227,11 +233,34 @@ contract PqaiUpgradeMainnetForkTest is Test {
         _passEmergency(new IDAO.Action[](0));
     }
 
+    /// @notice A module can act for a Safe without its owners. The live Safes have none.
+    function test_ALiveSafeWithAModuleIsNotReady() public {
+        uint256 safes;
+        for (uint256 i; i < members.length; i++) {
+            if (members[i].code.length < 2) continue;
+            safes++;
+            _migrateSafe(members[i]);
+            assertFalse(v2.isEcdsaControlled(members[i]), "No modules today");
+            vm.prank(members[i]);
+            ISafeOwners(members[i]).enableModule(address(0x111));
+            assertTrue(v2.isEcdsaControlled(members[i]));
+            vm.prank(members[i]);
+            ISafeOwners(members[i]).disableModule(address(1), address(0x111));
+            assertFalse(v2.isEcdsaControlled(members[i]));
+        }
+        assertEq(safes, 3);
+    }
+
     /// @notice The way back: the first registry still has the data of today.
     function test_Rollback() public {
         _passEmergency(_proposal1());
         vm.roll(block.number + 1);
-        _passEmergency(new PqaiUpgradeScript().rollback(v2));
+        PqaiUpgradeScript script = new PqaiUpgradeScript();
+        (address[] memory otherVoters, address[] memory otherKeys) = script.differences(v2, members);
+        assertEq(otherVoters.length, 0);
+        assertEq(otherKeys.length, 0);
+        script.printRollback(v2, checks, members);
+        _passEmergency(script.rollback(v2, checks));
         vm.roll(block.number + 1);
         _assertUntouched(address(v1));
         _passEmergency(new IDAO.Action[](0));
@@ -395,7 +424,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
     }
 
     function _proposal1() internal returns (IDAO.Action[] memory) {
-        return new PqaiUpgradeScript().proposal1(v2, condition);
+        return new PqaiUpgradeScript().proposal1(v2, condition, checks);
     }
 
     function _assertUntouched(address _registry) internal {

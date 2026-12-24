@@ -125,7 +125,10 @@ What a signer registered stays after it leaves the [Signer List](#signer-list), 
 - Until one of the two happens, the agent of a signer that left still approves for it the proposals that were created before it left. Afterwards, only the signer itself can approve them.
 - A signer that is added back after a clean-up, or after another signer has appointed its agent, has nothing registered, and registers again.
 - A signer that is added back before that keeps its agent and its public key. To make it register again, call `removeUnused()` between `removeSigners()` and `addSigners()`.
-- An agent that becomes a signer itself stops being an agent, because a signer only votes for itself.
+- An agent that becomes a signer itself stops being an agent, because a signer only votes for itself. The signer that had appointed it has nothing registered, and registers again.
+- An account that loses what it registered in any of these ways is not on the list of recipients (`SignerList.getEncryptionAgents()`) until it registers again.
+
+Before adding an agent to the Signer List, settle the emergency proposals that are open. Their payload was encrypted for the agent, and from that moment the signer that appointed it votes on them instead. If one has to stay open and needs that vote, the former agent can still decrypt the payload and show it to that signer, who can compare it with the hashes that the proposal has on chain. The contracts do not enforce this order, because then any open proposal could stop the DAO from adding signers.
 
 Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-file#encryption-steps) to read more about the encryption architecture.
 
@@ -137,19 +140,28 @@ Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-fi
 - `requirePqUntil()` lets the DAO accept only the votes of the post-quantum seats that it names, for 365 days at most. It is off until a proposal turns it on, and it fails if fewer than `minSignerListLength` of the named seats are ready. It is suspended while fewer than that remain listed. `minSignerListLength` must not be below the approvals that the multisigs need.
 - A signer that is added back registers again, also if nobody has called `removeUnused()` in between. The exception is a signer that is removed and added in the same block: to give it a new start, call `removeUnused()` between `removeSigners()` and `addSigners()`.
 
-A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners keeps its vote until the DAO acts. `check()` (below) warns about it.
+A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold, and no module may be enabled, because a module acts for the Safe without its owners. Safes older than 1.1.1 do not count, as they cannot be asked for their modules. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners or a module keeps its vote until the DAO acts. `check()` (below) warns about it.
 
 [PqaiUpgrade.s.sol](./script/PqaiUpgrade.s.sol) deploys the registry and prints the actions of the proposals:
 
 ```sh
-# Deploy, and print proposal 1 and its rollback
+# Deploy, and print proposal 1
 forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --broadcast --verify
 
 # After proposal 1 has been executed: check it and print the state of each seat. Name every member, also the ones that have not registered
 forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
+
+# Only if the DAO wants to go back: print the rollback, and what the first registry does not know
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printRollback(address,address,address[])" <registry> <checks> "[<member>,...]"
 ```
 
-Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, except the ones that the script counts as "Members that have to register again", and open proposals keep their approvals. If the DAO rolls back and wants the second version again later, deploy a new one, because the old one has missed the changes in between.
+Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, except the ones that the script counts as "Members that have to register again", and open proposals keep their approvals.
+
+A proposal is executed days after it is made, and `SignerList.updateSettings()` sets the registry and `minSignerListLength` together. The first actions of proposal 1 and of the rollback call [UpgradeChecks](./src/UpgradeChecks.sol), which reverts if the DAO has changed the settings of the Signer List in the meantime, or the duration of the standard proposals, which the condition has to match. Otherwise the proposal would undo the change, or leave the standard multisig unable to create proposals. If that happens, run the script again.
+
+The first registry keeps the agents and keys from before the switch. After a rollback, an agent that a member has replaced since then would vote for it again, also if it was replaced because its key leaked. `printRollback()` warns about each member with another voter or another key. Members can correct their entry on the first registry while the second one is still in use, so do that and run it again before proposing the rollback. The first registry rejects agents with code: a member that has one removes the old agent there (`appointAgent()` with its own address), and votes itself after the rollback. The first registry on mainnet is older than the rules for a clean-up above. If members have left and come back since the switch, deploy a new registry instead of going back to it. If the DAO rolls back and wants the second version again later, deploy a new one too, because the old one has missed the changes in between.
+
+Before executing a proposal that calls `requirePqUntil()`, settle the proposals that are open on both multisigs. The approvals that they have still count, also the ones of ECDSA keys. The DAO names a seat for the whole period: a named member that is removed and added back can vote again without being named again, unless the DAO calls `requirePqUntil()` with a new list.
 
 The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851, EIP-8141 and EIP-8151 before deploying. `test/devnet/probe.sh <rpc>` shows how the clients of a network with the fork present such an account.
 

@@ -51,6 +51,7 @@ interface IEncryptionRegistryV2 is IEncryptionRegistry {
 
     /// @notice Until the given date, only the seats of the given members can vote, and only those that are post-quantum when this is executed. Zero ends it. Only the DAO.
     /// @dev The DAO names the seats because the chain cannot tell who retired an ECDSA key: its owner, or whoever broke it. Each call replaces the previous list. The ones that are not ready are left out, and it reverts if too few remain.
+    /// Approvals that were given before still count on the proposals that are open. A named member that is removed and added back in the meantime can still vote. Another call leaves it out.
     function requirePqUntil(uint64 until, address[] calldata members) external;
 
     /// @notice The date until which only post-quantum seats can vote. See isPqRequired().
@@ -68,6 +69,6 @@ interface IEncryptionRegistryV2 is IEncryptionRegistry {
     /// @notice Whether neither the listed account nor its appointed agent are controlled by ECDSA keys. This is what the DAO's approval of a seat checks.
     function isPqSeat(address account) external view returns (bool);
 
-    /// @notice Whether ECDSA keys are enough to act as the given account, as far as this contract can tell. It cannot see which key or wallet replaced the first key of an EOA.
+    /// @notice Whether ECDSA keys are enough to act as the given account, as far as this contract can tell. It cannot see which key or wallet replaced the first key of an EOA. A Safe with a module enabled counts as controlled.
     function isEcdsaControlled(address account) external view returns (bool);
 }

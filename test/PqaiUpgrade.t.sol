@@ -6,7 +6,9 @@ import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
 import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
 import { Multisig } from "../src/Multisig.sol";
 import { SignerList } from "../src/SignerList.sol";
+import { UpgradeChecks } from "../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
+import { IEncryptionRegistry } from "../src/interfaces/IEncryptionRegistry.sol";
 import { IEncryptionRegistryV2 } from "../src/interfaces/IEncryptionRegistryV2.sol";
 import { PqCouncilTest } from "./base/PqCouncilTest.sol";
 import { SafeMock } from "./mocks/WalletMocks.sol";
@@ -33,6 +35,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
 
     PqaiUpgradeScript script;
     StandardProposalCondition condition;
+    UpgradeChecks checks;
 
     function setUp() public override {
         super.setUp();
@@ -41,11 +44,11 @@ contract PqaiUpgradeTest is PqCouncilTest {
                 dao, multisig, emergencyMultisig, optimisticPlugin, signerList, v1
             )
         );
-        (v2, condition) = script.deploy();
+        (v2, condition, checks) = script.deploy();
     }
 
     function _proposal1() internal view returns (IDAO.Action[] memory) {
-        return script.proposal1(v2, condition);
+        return script.proposal1(v2, condition, checks);
     }
 
     function _proposal2(uint256 _period) internal view returns (IDAO.Action[] memory) {
@@ -67,17 +70,26 @@ contract PqaiUpgradeTest is PqCouncilTest {
 
     // Proposal 1
 
-    function test_Proposal1_HasFourActionsWithoutValue() public {
+    function test_Proposal1_HasSixActionsWithoutValue() public {
         IDAO.Action[] memory actions = _proposal1();
-        assertEq(actions.length, 4);
-        address[4] memory to = [address(v2), address(signerList), address(dao), address(dao)];
-        bytes4[4] memory selectors = [
+        assertEq(actions.length, 6);
+        address[6] memory to = [
+            address(checks),
+            address(checks),
+            address(v2),
+            address(signerList),
+            address(dao),
+            address(dao)
+        ];
+        bytes4[6] memory selectors = [
+            UpgradeChecks.requireSignerListSettings.selector,
+            UpgradeChecks.requireDuration.selector,
             EncryptionRegistryV2.importAccounts.selector,
             SignerList.updateSettings.selector,
             PermissionManager.revoke.selector,
             PermissionManager.grantWithCondition.selector
         ];
-        for (uint256 i; i < 4; i++) {
+        for (uint256 i; i < 6; i++) {
             assertEq(actions[i].to, to[i]);
             assertEq(actions[i].value, 0);
             assertEq(bytes4(actions[i].data), selectors[i]);
@@ -146,7 +158,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         );
         IDAO.Action[] memory actions = _proposal1();
         uint256 id = _approveEmergency(actions);
-        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 3));
         emergencyMultisig.execute(id, "ipfs://", actions);
         assertEq(v2.getRegisteredAccounts().length, 0);
         _assertRegistryIsV1();
@@ -168,12 +180,94 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _assertRegistry(address(v2));
     }
 
+    /// @dev The action that switches the registry sets the minimum length too. What the DAO changes while the proposal is pending must not be undone
+    function test_RevertWhen_TheSettingsChangeBeforeTheExecution() public {
+        IDAO.Action[] memory actions = _proposal1();
+        uint256 id = _approveEmergency(actions);
+        _setSettings(address(v1), MIN_LENGTH - 1);
+        _assertStopped(id, actions, 0);
+        // Another registry in the meantime: the import would read the wrong one
+        _setSettings(address(new EncryptionRegistry(signerList)), MIN_LENGTH);
+        _assertStopped(id, actions, 0);
+
+        // With the settings of before, or made again with the new ones, it passes
+        _setSettings(address(v1), MIN_LENGTH);
+        uint256 snap = vmState.snapshotState();
+        emergencyMultisig.execute(id, "ipfs://", actions);
+        _assertRegistry(address(v2));
+        vmState.revertToState(snap);
+        _setSettings(address(v1), MIN_LENGTH - 1);
+        _passEmergency(_proposal1());
+        _assertSettings(address(v2), MIN_LENGTH - 1);
+
+        // The same for the rollback
+        vm.roll(block.number + 1);
+        actions = script.rollback(v2, checks);
+        id = _approveEmergency(actions);
+        _setSettings(address(v2), MIN_LENGTH);
+        _assertStopped(id, actions, 0);
+        _setSettings(address(v1), MIN_LENGTH - 1);
+        _assertStopped(id, actions, 0);
+        _setSettings(address(v2), MIN_LENGTH);
+        _passEmergency(script.rollback(v2, checks));
+        _assertSettings(address(v1), MIN_LENGTH);
+    }
+
+    /// @dev The condition has the duration of the day on which it was deployed. With a shorter one, the standard multisig could not create proposals. With a longer one, it would have a lower minimum than the DAO wants
+    function test_RevertWhen_TheDurationChangesBeforeTheExecution() public {
+        IDAO.Action[] memory actions = _proposal1();
+        uint256 id = _approveStandard(actions);
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        for (uint32 i; i < 3; i += 2) {
+            _setDuration(DURATION - 1 days + i * 1 days);
+            vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+            optimisticPlugin.execute(id);
+        }
+        _assertRegistryIsV1();
+        uint256 snap = vmState.snapshotState();
+        _setDuration(DURATION);
+        optimisticPlugin.execute(id);
+        _assertRegistry(address(v2));
+        vmState.revertToState(snap);
+
+        // Made again, with a condition for the new duration
+        (v2, condition, checks) = script.deploy();
+        _passEmergency(_proposal1());
+        _assertRegistry(address(v2));
+        script.check(v2, condition, council);
+    }
+
+    function _setSettings(address _registry, uint16 _minLength) internal {
+        vm.prank(address(dao));
+        signerList.updateSettings(SignerList.Settings(EncryptionRegistry(_registry), _minLength));
+    }
+
+    function _assertSettings(address _registry, uint16 _minLength) internal {
+        (EncryptionRegistry current, uint16 minLength) = signerList.settings();
+        assertEq(address(current), _registry);
+        assertEq(minLength, _minLength);
+    }
+
+    /// @dev By the given action, and nothing changes
+    function _assertStopped(
+        uint256 _id,
+        IDAO.Action[] memory _actions,
+        uint256 _index
+    )
+        internal
+    {
+        (EncryptionRegistry registry, uint16 minLength) = signerList.settings();
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, _index));
+        emergencyMultisig.execute(_id, "ipfs://", _actions);
+        _assertSettings(address(registry), minLength);
+    }
+
     /// @dev Why the plain grant is revoked before
     function test_RevertWhen_Proposal1_DoesNotRevokeFirst() public {
         IDAO.Action[] memory actions = _proposal1();
-        actions[2] = actions[1];
+        actions[4] = actions[3];
         uint256 id = _approveEmergency(actions);
-        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 3));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 5));
         emergencyMultisig.execute(id, "ipfs://", actions);
     }
 
@@ -298,7 +392,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _passEmergency(_proposal2(365 days));
         vm.etch(erin, "");
         assertFalse(v2.canVote(erin));
-        _passEmergency(script.rollback(v2));
+        _passEmergency(script.rollback(v2, checks));
         assertFalse(v2.isPqRequired());
         _assertRegistry(address(v1));
         assertTrue(multisig.canApprove(_create(), erin));
@@ -312,6 +406,171 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertTrue(multisig.canApprove(_create(), erin));
         (, bytes32 key) = v2.accounts(erin);
         assertEq(key, bytes32(uint256(uint160(erin))));
+    }
+
+    /// @dev Alice has an agent, carol and david vote themselves. What they change on the second registry is not on the first one
+    function test_TheRollbackTellsWhatTheFirstRegistryDoesNotKnow() public {
+        _passEmergency(_proposal1());
+        _assertDifferences("", "");
+        address newAgent = address(0xa9e48);
+
+        // Alice replaces her agent, perhaps because its key has leaked
+        vm.prank(alice);
+        v2.appointAgent(newAgent);
+        _assertDifferences(abi.encode(alice), abi.encode(alice));
+        vm.prank(newAgent);
+        v2.setPublicKey(alice, "new");
+        _assertDifferences(abi.encode(alice), abi.encode(alice));
+        // Carol only changes her key
+        vm.prank(carol);
+        v2.setOwnPublicKey("new");
+        _assertDifferences(abi.encode(alice), abi.encode(alice, carol));
+        // David appoints someone
+        vm.prank(david);
+        v2.appointAgent(wallet);
+        _assertDifferences(abi.encode(alice, david), abi.encode(alice, carol, david));
+        script.printRollback(v2, checks, council);
+
+        // Why it matters: without doing anything, the old agent votes again
+        (voters[0], voters[3]) = (newAgent, wallet);
+        uint256 snap = vmState.snapshotState();
+        vm.roll(block.number + 1);
+        _passRollback();
+        _assertVotes(agent, true);
+        _assertVotes(newAgent, false);
+        _assertVotes(david, true);
+        _assertVotes(wallet, false);
+        vmState.revertToState(snap);
+
+        // They correct it on the first registry, while the second one is in use
+        vm.prank(alice);
+        v1.appointAgent(newAgent);
+        _assertDifferences(abi.encode(david), abi.encode(alice, carol, david));
+        vm.prank(newAgent);
+        v1.setPublicKey(alice, "new");
+        vm.prank(carol);
+        v1.setOwnPublicKey("new");
+        vm.prank(david);
+        v1.appointAgent(wallet);
+        _assertDifferences("", "");
+        script.printRollback(v2, checks, council);
+        vm.roll(block.number + 1);
+        _passRollback();
+        _assertVotes(agent, false);
+        _assertVotes(newAgent, true);
+        _assertVotes(david, false);
+        _assertVotes(wallet, true);
+    }
+
+    /// @dev The second registry has cleared the agent of Alice, and the first one has it
+    function test_TheRollbackTellsWhoLeftAndCameBack() public {
+        _passEmergency(_proposal1());
+        _removeSigner(alice);
+        vm.roll(block.number + 1);
+        _addSigner(alice);
+        vm.roll(block.number + 1);
+        _assertVotes(alice, true);
+        _assertDifferences(abi.encode(alice), abi.encode(alice));
+        script.printRollback(v2, checks, council);
+
+        uint256 snap = vmState.snapshotState();
+        voters[0] = alice;
+        _passRollback();
+        _assertVotes(alice, false);
+        _assertVotes(agent, true);
+        vmState.revertToState(snap);
+
+        vm.startPrank(alice);
+        v1.appointAgent(alice);
+        v1.setOwnPublicKey("mine");
+        v2.setOwnPublicKey("mine");
+        vm.stopPrank();
+        _assertDifferences("", "");
+        voters[0] = alice;
+        _passRollback();
+        _assertVotes(alice, true);
+        _assertVotes(agent, false);
+    }
+
+    /// @dev The agent of Alice becomes a member. On the first registry it would still be her agent, and only vote for itself
+    function test_TheRollbackTellsWhoWouldHaveNoVote() public {
+        _passEmergency(_proposal1());
+        _addSigner(agent);
+        council.push(agent);
+        vm.roll(block.number + 1);
+        _assertDifferences(abi.encode(alice), abi.encode(alice));
+        assertEq(script.voterOn(EncryptionRegistry(address(v2)), alice), alice);
+        assertEq(script.voterOn(v1, alice), address(0), "Nobody");
+        script.printRollback(v2, checks, council);
+
+        uint256 snap = vmState.snapshotState();
+        voters[0] = alice;
+        _passRollback();
+        _assertVotes(alice, false);
+        _assertVotes(agent, true);
+        vmState.revertToState(snap);
+
+        vm.prank(alice);
+        v1.appointAgent(alice);
+        _assertDifferences("", "");
+        voters[0] = alice;
+        _passRollback();
+        _assertVotes(alice, true);
+        _assertVotes(agent, true);
+    }
+
+    /// @dev The first registry rejects an agent with code. The member removes the old one there, and votes itself
+    function test_TheRollbackWithAnAgentThatHasCode() public {
+        _passEmergency(_proposal1());
+        _migrate(wallet);
+        vm.prank(alice);
+        v2.appointAgent(wallet);
+        vm.startPrank(alice);
+        vm.expectRevert(IEncryptionRegistry.CannotAppointContracts.selector);
+        v1.appointAgent(wallet);
+        v1.appointAgent(alice);
+        vm.stopPrank();
+        // It is still another voter, and no longer the old agent
+        _assertDifferences(abi.encode(alice), "");
+        vm.roll(block.number + 1);
+        voters[0] = wallet;
+        _passRollback();
+        _assertVotes(alice, true);
+        _assertVotes(agent, false);
+        _assertVotes(wallet, false);
+    }
+
+    /// @dev An incomplete list would hide a difference
+    function test_RevertWhen_TheRollbackDoesNotGetAllTheMembers() public {
+        _passEmergency(_proposal1());
+        council.pop();
+        vm.expectRevert("A member is missing");
+        script.printRollback(v2, checks, council);
+        council.push(david);
+        vm.expectRevert("A member is repeated");
+        script.printRollback(v2, checks, council);
+        council[4] = wallet;
+        vm.expectRevert("Not a member");
+        script.printRollback(v2, checks, council);
+    }
+
+    function _passRollback() internal {
+        _passEmergency(script.rollback(v2, checks));
+        vm.roll(block.number + 1);
+    }
+
+    /// @dev On both multisigs, on new proposals
+    function _assertVotes(address _who, bool _can) internal {
+        IDAO.Action[] memory none = new IDAO.Action[](0);
+        _assertCanApprove(_create(bob, none), _createEmergency(bob, none), _who, _can);
+    }
+
+    /// @dev Each expected list is the encoding of its addresses
+    function _assertDifferences(bytes memory _voters, bytes memory _keys) internal {
+        (address[] memory differentVoters, address[] memory differentKeys) =
+            script.differences(v2, council);
+        assertEq(abi.encodePacked(differentVoters), _voters);
+        assertEq(abi.encodePacked(differentKeys), _keys);
     }
 
     // Tools
@@ -344,7 +603,6 @@ contract PqaiUpgradeTest is PqCouncilTest {
         (address itsAgent, bytes32 key) = v2.accounts(alice);
         assertEq(itsAgent, address(0));
         assertEq(key, 0);
-        assertEq(v2.accountList(0), alice);
 
         // Nothing changes until someone can encrypt for her
         council.push(address(0x51));

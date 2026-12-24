@@ -9,6 +9,7 @@ import { SignerList } from "../src/SignerList.sol";
 import { IEncryptionRegistryV2 } from "../src/interfaces/IEncryptionRegistryV2.sol";
 import { PqCouncilTest } from "./base/PqCouncilTest.sol";
 import {
+    BadModulesSafeMock,
     BadSafeMock,
     BurningSafeMock,
     RevertingSafeMock,
@@ -154,7 +155,12 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _assertRecords(alice, address(0), 0, 0);
         _assertRecords(agent, address(0), "agent", 0);
         assertEq(v2.registeredAppointerOf(agent), address(0));
-        assertEq(v2.getRegisteredAccounts().length, 6);
+        // Alice registers again
+        assertEq(v2.getRegisteredAccounts().length, 5);
+        assertEq(v2.accountList(0), bob);
+        vm.prank(alice);
+        v2.setOwnPublicKey("mine");
+        assertEq(v2.accountList(5), alice);
     }
 
     function test_RevertWhen_ImportingTwiceOrFromAnotherSender() public {
@@ -191,22 +197,27 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
                 done;
             }
         }
-        address[] memory recipients = signerList.getEncryptionAgents();
         address[] memory registered = v1.getRegisteredAccounts();
+        address[] memory recipients = new address[](registered.length);
         _switch();
 
         uint256 n;
         for (uint256 i; i < registered.length; i++) {
             if (!signerList.isListed(registered[i])) continue;
             (address itsAgent, bytes32 key) = v1.accounts(registered[i]);
-            // The agent only votes for itself
+            // The agent only votes for itself, and the member registers again
             if (signerList.isListed(itsAgent)) {
-                (recipients[n], itsAgent, key) = (registered[i], address(0), 0);
+                _assertRecords(registered[i], address(0), 0, 0);
+                continue;
             }
             _assertRecords(registered[i], itsAgent, key, 0);
+            recipients[n] = itsAgent == address(0) ? registered[i] : itsAgent;
             assertEq(v2.accountList(n++), registered[i]);
         }
         assertEq(v2.getRegisteredAccounts().length, n);
+        assembly {
+            mstore(recipients, n)
+        }
         assertEq(
             abi.encode(signerList.getEncryptionAgents()), abi.encode(recipients), "Same recipients"
         );
@@ -731,7 +742,10 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _assertRecords(alice, address(0), 0, 0);
         _assertRecords(bob, wallet, "bob", 2);
         assertEq(v2.registeredAppointerOf(agent), address(0));
-        assertEq(v2.getRegisteredAccounts().length, 5);
+        // Alice is not a recipient until she registers
+        assertEq(v2.getRegisteredAccounts().length, 4);
+        assertEq(signerList.getEncryptionAgents().length, 4);
+        assertEq(v2.accountList(0), erin, "The last one takes her place");
 
         // On the proposals from before, only the first one is a member
         _assertCanApprove(open, openEmergency, alice, true);
@@ -752,6 +766,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         v2.setPqPublicKey(alice, _pqKey(3));
         vm.stopPrank();
         _assertRecords(alice, address(0), "mine", 3);
+        assertEq(v2.accountList(4), alice);
 
         // It does not become her agent again
         _removeSigner(agent);
@@ -1060,6 +1075,76 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertTrue(v2.isOwnerEcdsaControlled(safe, 0));
         assertFalse(
             v2.isOwnerEcdsaControlled(wallet.code.length == 0 ? address(emptyWallet) : wallet, 0)
+        );
+    }
+
+    /// @dev A module acts for the Safe without its owners. Whoever controls it, the seat waits until the member disables it or uses another account
+    function test_ASafeWithModulesIsNotReady() public {
+        SafeMock safe = new SafeMock(_one(address(emptyWallet)), 1);
+        assertFalse(v2.isEcdsaControlled(address(safe)));
+        address[2] memory modules = [address(0x111), address(emptyWallet)];
+        for (uint256 i; i < 2; i++) {
+            safe.setModules(_one(modules[i]));
+            assertTrue(v2.isEcdsaControlled(address(safe)));
+        }
+        address[] memory both = new address[](2);
+        (both[0], both[1]) = (modules[0], modules[1]);
+        safe.setModules(both);
+        assertTrue(v2.isEcdsaControlled(address(safe)));
+        // Also if the Safe is an owner of another one
+        address parent = address(new SafeMock(_one(address(safe)), 1));
+        assertTrue(v2.isEcdsaControlled(parent));
+        safe.setModules(new address[](0));
+        assertFalse(v2.isEcdsaControlled(address(safe)));
+        assertFalse(v2.isEcdsaControlled(parent));
+
+        // As a member and as an agent, with the approval of the DAO
+        _switch();
+        _migrateCouncil();
+        vm.prank(bob);
+        v2.appointAgent(address(safe));
+        safe.setModules(_one(modules[1]));
+        assertFalse(v2.isPqSeat(bob));
+        _require(30 days);
+        assertFalse(v2.canVote(bob));
+        assertTrue(v2.canVote(carol));
+        vm.prank(carol);
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.MustBePostQuantum.selector, parent)
+        );
+        v2.appointAgent(parent);
+        safe.setModules(new address[](0));
+        _require(30 days);
+        assertTrue(v2.canVote(bob));
+        vm.prank(carol);
+        v2.appointAgent(parent);
+        assertTrue(v2.canVote(carol));
+    }
+
+    /// @dev Only the exact answer of a Safe without modules is accepted
+    function test_DoesNotTrustASafeThatHidesItsModules() public {
+        bytes memory empty = abi.encode(64, 1, 0);
+        assertFalse(_controlledWithModules(empty, false), "The answer of a Safe without modules");
+        assertTrue(_controlledWithModules(empty, true), "The call fails");
+        assertTrue(_controlledWithModules("", false));
+        assertTrue(_controlledWithModules("", true));
+        assertTrue(_controlledWithModules(abi.encode(64, 0, 0), false), "Not the end of the list");
+        assertTrue(_controlledWithModules(abi.encode(64, 0x111, 0), false), "There are more");
+        assertTrue(_controlledWithModules(abi.encode(64, 1, 1, 0x111), false), "One module");
+        assertTrue(_controlledWithModules(abi.encode(32, 1, 0), false), "Another offset");
+        assertTrue(_controlledWithModules(abi.encode(64, 1), false), "Too short");
+        assertTrue(_controlledWithModules(abi.encode(64, 1, 0, 0), false), "Too long");
+    }
+
+    function _controlledWithModules(
+        bytes memory _answer,
+        bool _fails
+    )
+        internal
+        returns (bool)
+    {
+        return v2.isEcdsaControlled(
+            address(new BadModulesSafeMock(_one(address(emptyWallet)), _answer, _fails))
         );
     }
 
@@ -1655,6 +1740,50 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
             assertFalse(multisig.hasApproved(id, council[i]));
             assertFalse(emergencyMultisig.hasApproved(emergencyId, council[i]));
         }
+    }
+
+    /// @dev Known limit: the requirement decides who can approve from then on. What ECDSA keys approved before still counts, so the DAO has to look at the open proposals first
+    function test_ApprovalsFromBeforeTheRequirementStillCount() public {
+        _switch();
+        IDAO.Action[] memory none = new IDAO.Action[](0);
+        uint256 id = _create();
+        uint256 emergencyId = _approveEmergency(none);
+        for (uint256 i; i < 3; i++) {
+            vm.prank(voters[i]);
+            multisig.approve(id, false);
+        }
+        for (uint256 i = 1; i < council.length; i++) {
+            _migrate(council[i]);
+        }
+        address[] memory named = council;
+        _requireFor(30 days, named);
+        assertFalse(v2.canVote(alice), "ECDSA controls her seat");
+        assertTrue(multisig.canExecute(id));
+        multisig.execute(id);
+        emergencyMultisig.execute(emergencyId, "ipfs://", none);
+    }
+
+    /// @dev Known limit: the DAO approves an address for the whole period. Adding the member back does not need another approval
+    function test_TheApprovalOfASeatSurvivesItsRemoval() public {
+        _switch();
+        _migrateCouncil();
+        _require(30 days);
+        _removeSigner(bob);
+        vm.roll(block.number + 1);
+        _addSigner(bob);
+        assertTrue(v2.canVote(bob));
+        // Until the DAO names the seats again
+        address[] memory others = new address[](4);
+        (others[0], others[1], others[2], others[3]) = (alice, carol, david, erin);
+        _requireFor(30 days, others);
+        assertFalse(v2.canVote(bob));
+        // Its ECDSA key still counts against it
+        _require(30 days);
+        _removeSigner(bob);
+        vm.roll(block.number + 1);
+        vm.etch(bob, "");
+        _addSigner(bob);
+        assertFalse(v2.canVote(bob));
     }
 
     /// @dev Known limit: the approval of the DAO is not repeated. PqaiUpgradeScript.check() warns about it

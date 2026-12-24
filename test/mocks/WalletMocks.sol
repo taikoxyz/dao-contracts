@@ -3,9 +3,10 @@ pragma solidity ^0.8.17;
 
 import { Multisig } from "../../src/Multisig.sol";
 
-/// @dev Has the two functions of a Safe that the registry reads
+/// @dev Has the functions of a Safe that the registry reads
 contract SafeMock {
     address[] internal owners;
+    address[] internal modules;
     uint256 public getThreshold;
 
     constructor(address[] memory _owners, uint256 _threshold) {
@@ -18,6 +19,30 @@ contract SafeMock {
 
     function setOwner(uint256 _index, address _owner) external {
         owners[_index] = _owner;
+    }
+
+    function setModules(address[] memory _modules) external {
+        modules = _modules;
+    }
+
+    /// @dev As Safe 1.4.1, from the start of the list
+    function getModulesPaginated(
+        address _start,
+        uint256 _pageSize
+    )
+        external
+        view
+        virtual
+        returns (address[] memory array, address next)
+    {
+        require(_start == address(1), "GS105");
+        require(_pageSize != 0, "GS106");
+        bool _more = modules.length > _pageSize;
+        array = new address[](_more ? _pageSize : modules.length);
+        for (uint256 i; i < array.length; i++) {
+            array[i] = modules[i];
+        }
+        next = _more ? array[_pageSize - 1] : address(1);
     }
 }
 
@@ -71,12 +96,23 @@ contract WalletMock {
     }
 }
 
-/// @dev Says that it has a threshold, and answers to getOwners() with the given bytes
+/// @dev Says that it has a threshold and no modules, and answers to getOwners() with the given bytes
 contract BadSafeMock {
     bytes internal owners;
 
     constructor(bytes memory _owners) {
         owners = _owners;
+    }
+
+    function getModulesPaginated(
+        address,
+        uint256
+    )
+        external
+        pure
+        returns (address[] memory, address)
+    {
+        return (new address[](0), address(1));
     }
 
     function getThreshold() external pure returns (uint256) {
@@ -108,6 +144,36 @@ contract BurningSafeMock is BadSafeMock("") {
         assembly {
             invalid()
         }
+    }
+}
+
+/// @dev A Safe with the threshold and the owner given, that answers to getModulesPaginated() with the given bytes, or fails with them
+contract BadModulesSafeMock is SafeMock {
+    bytes internal answer;
+    bool internal fails;
+
+    constructor(
+        address[] memory _owners,
+        bytes memory _answer,
+        bool _fails
+    )
+        SafeMock(_owners, 1)
+    {
+        (answer, fails) = (_answer, _fails);
+    }
+
+    function getModulesPaginated(
+        address,
+        uint256
+    )
+        external
+        view
+        override
+        returns (address[] memory, address)
+    {
+        bytes memory _answer = answer;
+        if (fails) assembly { revert(add(_answer, 32), mload(_answer)) }
+        assembly { return(add(_answer, 32), mload(_answer)) }
     }
 }
 
