@@ -14,6 +14,7 @@ import { DaoBuilder } from "./helpers/DaoBuilder.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
 import { Address } from "@openzeppelin/contracts/utils/Address.sol";
+import { Vm } from "forge-std/Vm.sol";
 
 contract EncryptionRegistryTest is AragonTest {
     EncryptionRegistry registry;
@@ -24,6 +25,10 @@ contract EncryptionRegistryTest is AragonTest {
     // Events/errors to be tested here (duplicate)
     event PublicKeySet(address member, bytes32 publicKey);
     event AgentAppointed(address member, address appointedAgent);
+
+    /// @dev What someone who follows the events knows about each account
+    mapping(address => address) eventAgent;
+    mapping(address => bytes32) eventKey;
 
     function setUp() public {
         builder = new DaoBuilder();
@@ -1025,6 +1030,367 @@ contract EncryptionRegistryTest is AragonTest {
         vm.assertEq(registry.accountList(4), address(0));
         vm.expectRevert();
         vm.assertEq(registry.accountList(5), address(0));
+    }
+
+    // Signers that leave, and agents that become signers
+
+    address constant AGENT_1 = address(0x1111000000000000000000000000000000001111);
+    address constant AGENT_2 = address(0x2222000000000000000000000000000000002222);
+
+    /// @dev A council whose signers can be removed down to one, managed by alice
+    function _newCouncil() internal returns (SignerList signerList) {
+        (dao,, multisig,,, signerList, registry,) = new DaoBuilder().withMultisigMember(alice)
+            .withMultisigMember(bob).withMultisigMember(carol).withMultisigMember(david).build();
+
+        vm.startPrank(alice);
+        dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_SETTINGS_PERMISSION_ID);
+        dao.grant(address(signerList), alice, UPDATE_SIGNER_LIST_PERMISSION_ID);
+        signerList.updateSettings(SignerList.Settings(registry, 1));
+        vm.stopPrank();
+    }
+
+    function _one(address _account) internal pure returns (address[] memory list) {
+        list = new address[](1);
+        list[0] = _account;
+    }
+
+    function _assertForgotten(address _account) internal {
+        (address agent, bytes32 publicKey) = registry.accounts(_account);
+        assertEq(agent, address(0), "It still has an agent");
+        assertEq(publicKey, bytes32(0), "It still has a public key");
+        assertEq(registry.getAppointedAgent(_account), _account);
+    }
+
+    function test_removeUnusedShouldForgetTheAccountsThatAreNoLongerListed() public {
+        SignerList signerList = _newCouncil();
+
+        // accountList: david (agent and key), carol (key), bob (agent), alice (key)
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        vm.prank(carol);
+        registry.setOwnPublicKey(bytes32(uint256(3)));
+        vm.prank(bob);
+        registry.appointAgent(AGENT_2);
+        vm.prank(alice);
+        registry.setOwnPublicKey(bytes32(uint256(1)));
+
+        address[] memory leaving = new address[](3);
+        (leaving[0], leaving[1], leaving[2]) = (david, carol, bob);
+        vm.prank(alice);
+        signerList.removeSigners(leaving);
+
+        // Nothing changes until the list is cleaned
+        assertEq(registry.getRegisteredAccounts().length, 4);
+        assertEq(registry.appointerOf(AGENT_1), david);
+        assertEq(registry.appointerOf(AGENT_2), bob);
+
+        // Anyone can clean it
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit AgentAppointed(david, address(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit PublicKeySet(david, bytes32(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit PublicKeySet(carol, bytes32(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit AgentAppointed(bob, address(0));
+        vm.prank(address(0x9999));
+        registry.removeUnused();
+
+        _assertForgotten(david);
+        _assertForgotten(carol);
+        _assertForgotten(bob);
+        assertEq(registry.appointerOf(AGENT_1), address(0), "The agent of david is free");
+        assertEq(registry.appointerOf(AGENT_2), address(0), "The agent of bob is free");
+
+        // The listed signers keep what they registered
+        address[] memory registered = registry.getRegisteredAccounts();
+        assertEq(registered.length, 1);
+        assertEq(registered[0], alice);
+        (, bytes32 publicKey) = registry.accounts(alice);
+        assertEq(publicKey, bytes32(uint256(1)));
+
+        // Nothing is left to clean
+        vm.recordLogs();
+        registry.removeUnused();
+        assertEq(vm.getRecordedLogs().length, 0);
+    }
+
+    function test_ShouldAppointTheAgentOfASignerThatLeft() public {
+        SignerList signerList = _newCouncil();
+
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+
+        // While david is listed, the agent is his
+        vm.prank(bob);
+        vm.expectRevert(IEncryptionRegistry.AlreadyAppointed.selector);
+        registry.appointAgent(AGENT_1);
+
+        vm.prank(alice);
+        signerList.removeSigners(_one(david));
+
+        // david can no longer release the agent himself
+        vm.prank(david);
+        vm.expectRevert(IEncryptionRegistry.MustBeListed.selector);
+        registry.appointAgent(david);
+
+        // The agent is free for the listed signers, also before the list is cleaned
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit AgentAppointed(david, address(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit PublicKeySet(david, bytes32(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit AgentAppointed(bob, AGENT_1);
+        vm.prank(bob);
+        registry.appointAgent(AGENT_1);
+
+        assertEq(registry.appointerOf(AGENT_1), bob);
+        assertEq(registry.getAppointedAgent(bob), AGENT_1);
+        _assertForgotten(david);
+
+        // The agent sets the public key of bob, and no longer the one of david
+        vm.startPrank(AGENT_1);
+        registry.setPublicKey(bob, bytes32(uint256(2)));
+        vm.expectRevert(IEncryptionRegistry.MustBeListed.selector);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        vm.stopPrank();
+
+        // If david is listed again, the agent stays with bob
+        vm.prank(alice);
+        signerList.addSigners(_one(david));
+        assertEq(registry.appointerOf(AGENT_1), bob);
+        _assertForgotten(david);
+        vm.prank(AGENT_1);
+        vm.expectRevert(IEncryptionRegistry.MustBeAppointed.selector);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+    }
+
+    function test_ASignerThatIsListedAgainAfterTheCleanUpStartsAgain() public {
+        SignerList signerList = _newCouncil();
+
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+
+        vm.prank(alice);
+        signerList.removeSigners(_one(david));
+        registry.removeUnused();
+        vm.prank(alice);
+        signerList.addSigners(_one(david));
+
+        // Nothing is left from before: no agent, no public key, and he is not on the list
+        _assertForgotten(david);
+        assertEq(registry.appointerOf(AGENT_1), address(0));
+        assertEq(registry.getRegisteredAccounts().length, 0);
+        vm.prank(AGENT_1);
+        vm.expectRevert(IEncryptionRegistry.MustBeAppointed.selector);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+
+        // He registers again, with another agent
+        vm.prank(david);
+        registry.appointAgent(AGENT_2);
+        assertEq(registry.appointerOf(AGENT_2), david);
+        assertEq(registry.appointerOf(AGENT_1), address(0), "The first agent stays out");
+        assertEq(registry.getRegisteredAccounts().length, 1);
+        vm.prank(AGENT_1);
+        vm.expectRevert(IEncryptionRegistry.MustBeAppointed.selector);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+
+        // And without an agent
+        vm.startPrank(david);
+        registry.appointAgent(david);
+        registry.setOwnPublicKey(bytes32(uint256(44)));
+        vm.stopPrank();
+        assertEq(registry.appointerOf(AGENT_2), address(0));
+        assertEq(registry.getAppointedAgent(david), david);
+        assertEq(registry.getRegisteredAccounts().length, 1);
+    }
+
+    function test_ASignerThatIsListedAgainBeforeTheCleanUpCanReplaceItsAgent() public {
+        SignerList signerList = _newCouncil();
+
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+
+        // Adding signers cleans the list, when david is listed again
+        vm.startPrank(alice);
+        signerList.removeSigners(_one(david));
+        signerList.addSigners(_one(david));
+        vm.stopPrank();
+
+        // He never revoked his agent
+        assertEq(registry.appointerOf(AGENT_1), david);
+        assertEq(registry.getAppointedAgent(david), AGENT_1);
+        assertEq(registry.getRegisteredAccounts().length, 1);
+
+        // Replacing it leaves nothing to the first one
+        vm.prank(david);
+        registry.appointAgent(AGENT_2);
+        assertEq(registry.appointerOf(AGENT_1), address(0));
+        assertEq(registry.appointerOf(AGENT_2), david);
+        (address agent, bytes32 publicKey) = registry.accounts(david);
+        assertEq(agent, AGENT_2);
+        assertEq(publicKey, bytes32(0), "The key that the first agent registered is gone");
+        vm.prank(AGENT_1);
+        vm.expectRevert(IEncryptionRegistry.MustBeAppointed.selector);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        assertEq(registry.getRegisteredAccounts().length, 1);
+    }
+
+    function test_AnAgentThatBecomesASignerIsUnappointed() public {
+        SignerList signerList = _newCouncil();
+
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+
+        // A signer only votes for itself, so the appointment ends
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit AgentAppointed(david, address(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit PublicKeySet(david, bytes32(0));
+        vm.prank(alice);
+        signerList.addSigners(_one(AGENT_1));
+
+        _assertForgotten(david);
+        assertEq(registry.appointerOf(AGENT_1), address(0));
+        assertEq(registry.getRegisteredAccounts().length, 1, "david stays on the list");
+
+        // The former agent only acts for itself
+        vm.startPrank(AGENT_1);
+        vm.expectRevert(IEncryptionRegistry.MustBeAppointed.selector);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        registry.setOwnPublicKey(bytes32(uint256(11)));
+        vm.stopPrank();
+
+        // david registers his own key, or appoints someone else
+        vm.startPrank(david);
+        registry.setOwnPublicKey(bytes32(uint256(44)));
+        vm.expectRevert(IEncryptionRegistry.AlreadyListed.selector);
+        registry.appointAgent(AGENT_1);
+        registry.appointAgent(AGENT_2);
+        vm.stopPrank();
+        assertEq(registry.appointerOf(AGENT_2), david);
+
+        // Removing the former agent from the signers does not bring the appointment back
+        vm.prank(alice);
+        signerList.removeSigners(_one(AGENT_1));
+        registry.removeUnused();
+        assertEq(registry.appointerOf(AGENT_1), address(0));
+        assertEq(registry.getAppointedAgent(david), AGENT_2);
+    }
+
+    function test_removeUnusedShouldUnappointTheAgentsThatAreSigners() public {
+        SignerList signerList = _newCouncil();
+
+        // A registry that the SignerList does not clean when signers are added
+        EncryptionRegistry other = new EncryptionRegistry(signerList);
+        vm.prank(david);
+        other.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        other.setPublicKey(david, bytes32(uint256(4)));
+        vm.prank(bob);
+        other.appointAgent(AGENT_2);
+        vm.prank(alice);
+        signerList.addSigners(_one(AGENT_1));
+        assertEq(other.appointerOf(AGENT_1), david);
+
+        // Anyone can
+        vm.expectEmit(true, true, true, true, address(other));
+        emit AgentAppointed(david, address(0));
+        vm.expectEmit(true, true, true, true, address(other));
+        emit PublicKeySet(david, bytes32(0));
+        vm.prank(address(0x9999));
+        other.removeUnused();
+
+        (address agent, bytes32 publicKey) = other.accounts(david);
+        assertEq(agent, address(0));
+        assertEq(publicKey, bytes32(0));
+        assertEq(other.appointerOf(AGENT_1), address(0));
+        assertEq(other.getAppointedAgent(david), david);
+        // The agents that are not signers stay
+        assertEq(other.appointerOf(AGENT_2), bob);
+        assertEq(other.getRegisteredAccounts().length, 2);
+    }
+
+    /// @dev Whoever follows the events has to end up with what the registry returns, whatever the reason of the clean-up
+    function test_TheEventsOfACleanUpMatchWhatItLeaves() public {
+        SignerList signerList = _newCouncil();
+
+        // One agent becomes a signer, one signer with an agent leaves, and carol has an agent and no public key
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        vm.prank(bob);
+        registry.appointAgent(AGENT_2);
+        vm.prank(AGENT_2);
+        registry.setPublicKey(bob, bytes32(uint256(2)));
+        vm.prank(carol);
+        registry.appointAgent(address(0x7777));
+        vm.prank(alice);
+        registry.setOwnPublicKey(bytes32(uint256(1)));
+        address[] memory added = new address[](2);
+        (added[0], added[1]) = (AGENT_1, address(0x7777));
+
+        for (uint256 i; i < 4; i++) {
+            address who = [alice, bob, carol, david][i];
+            (eventAgent[who], eventKey[who]) = registry.accounts(who);
+        }
+        vm.startPrank(alice);
+        signerList.removeSigners(_one(bob));
+        vm.recordLogs();
+        signerList.addSigners(added);
+        vm.stopPrank();
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 count;
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter != address(registry)) continue;
+            count++;
+            (address who, bytes32 value) = abi.decode(logs[i].data, (address, bytes32));
+            if (logs[i].topics[0] == keccak256("PublicKeySet(address,bytes32)")) {
+                eventKey[who] = value;
+            } else {
+                assertEq(logs[i].topics[0], keccak256("AgentAppointed(address,address)"));
+                eventAgent[who] = address(uint160(uint256(value)));
+            }
+        }
+        assertEq(count, 5, "Two for david, two for bob, and one for carol, who had no key");
+        for (uint256 i; i < 4; i++) {
+            address who = [alice, bob, carol, david][i];
+            (address agent, bytes32 publicKey) = registry.accounts(who);
+            assertEq(agent, eventAgent[who]);
+            assertEq(publicKey, eventKey[who]);
+            assertEq(publicKey, who == alice ? bytes32(uint256(1)) : bytes32(0));
+        }
+    }
+
+    function test_ShouldRegisterEachAccountOnce() public {
+        _newCouncil();
+
+        vm.startPrank(david);
+        registry.appointAgent(AGENT_1);
+        registry.appointAgent(AGENT_2);
+        registry.appointAgent(david);
+        registry.setOwnPublicKey(bytes32(uint256(4)));
+        registry.appointAgent(AGENT_1);
+        vm.stopPrank();
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(44)));
+
+        address[] memory registered = registry.getRegisteredAccounts();
+        assertEq(registered.length, 1);
+        assertEq(registered[0], david);
+        assertEq(registry.appointerOf(AGENT_2), address(0));
     }
 
     /// @dev mock function for test_TheConstructorShouldRevertIfInvalidAddressList()
