@@ -57,6 +57,9 @@ interface IEncryptionRegistryV2 is IEncryptionRegistry {
     /// @notice The date until which only post-quantum seats can vote. See isPqRequired().
     function pqRequiredUntil() external view returns (uint64);
 
+    /// @notice How many times the DAO has called requirePqUntil(). A proposal can compare it, to stop if the list of seats is not the one that it was made with. The date does not tell, because a new list may keep it.
+    function pqRound() external view returns (uint64);
+
     /// @notice Whether only the approved seats can vote at this time. Not after the date, and not if the DAO has replaced so many of them that fewer than minSignerListLength are still listed.
     function isPqRequired() external view returns (bool);
 

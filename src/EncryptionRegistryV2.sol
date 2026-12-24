@@ -71,8 +71,9 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     /// @inheritdoc IEncryptionRegistryV2
     uint64 public pqRequiredUntil;
 
-    /// @dev Grows each time that the DAO sets the requirement, so that the seats of the previous time no longer count
-    uint64 internal pqRound;
+    /// @inheritdoc IEncryptionRegistryV2
+    /// @dev The seats of the previous rounds no longer count
+    uint64 public pqRound;
 
     /// @dev The last round in which the DAO approved each seat
     mapping(address => uint64) internal pqApprovedRound;
@@ -398,6 +399,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     /// @dev The rule of EIP-8151: the ECDSA key of an address works while its code is empty or an EIP-7702 delegation (0xef0100 || address). An EOA that retired the key holds 0xef0101 || address (EIP-7851 and EIP-8141).
+    /// Before EIP-8151 is active, ecrecover still accepts the retired key. The owner of a Safe is not post-quantum until then, whatever this returns, because that key can sign for the Safe.
     function _isEcdsaKeyAlive(address _account) internal view returns (bool) {
         uint256 _length = _account.code.length;
         return _length == 0 || (_length == 23 && _isEip7702Delegation(_account.code));
