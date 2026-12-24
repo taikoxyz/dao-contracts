@@ -89,7 +89,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertEq(v2.getRegisteredAccounts().length, 0);
         _passStandard(actions);
         _assertRegistry(address(v2));
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         // The next ones pass on both paths, under the condition
         _passStandard(new IDAO.Action[](0));
         _passEmergency(new IDAO.Action[](0));
@@ -106,7 +106,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
 
         _passEmergency(_proposal1());
         _assertRegistry(address(v2));
-        script.check(v2, condition);
+        script.check(v2, condition, council);
 
         assertFalse(multisig.canApprove(id, agent), "It has voted");
         for (uint256 i = 1; i < 3; i++) {
@@ -261,7 +261,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         voters[1] = safe;
         _passStandard(_proposal2(180 days));
         assertTrue(v2.isPqRequired());
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         _passEmergency(new IDAO.Action[](0));
 
         // Erin leaves and Frank comes, in one proposal with the new list
@@ -281,7 +281,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _passEmergency(new IDAO.Action[](0));
         uint256 id = _create();
         assertFalse(multisig.canApprove(id, erin));
-        script.check(v2, condition);
+        script.check(v2, condition, council);
 
         // Renewed, and forgotten
         _passStandard(_proposal2(180 days));
@@ -289,7 +289,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertFalse(v2.isPqRequired());
         vm.etch(frank, "");
         _passStandard(new IDAO.Action[](0));
-        script.check(v2, condition);
+        script.check(v2, condition, council);
     }
 
     function test_Rollback() public {
@@ -341,9 +341,37 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _addSigner(agent);
         assertEq(script.unregistered(v1), 4);
         _passEmergency(_proposal1());
-        assertEq(script.unregistered(EncryptionRegistry(address(v2))), 3, "Alice is on the list");
-        (, bytes32 key) = v2.accounts(alice);
+        (address itsAgent, bytes32 key) = v2.accounts(alice);
+        assertEq(itsAgent, address(0));
         assertEq(key, 0);
+        assertEq(v2.accountList(0), alice);
+
+        // Nothing changes until someone can encrypt for her
+        council.push(address(0x51));
+        council.push(agent);
+        _assertUnregistered(4);
+        vm.startPrank(alice);
+        v2.setPqPublicKey(alice, new bytes(1184));
+        _assertUnregistered(4);
+        vm.startPrank(alice);
+        v2.appointAgent(wallet);
+        _assertUnregistered(4);
+        vm.startPrank(wallet);
+        v2.setPublicKey(alice, "alice");
+        _assertUnregistered(3);
+        // Nor does it count if her agent is a member, which only votes for itself
+        _setRegistry(address(v1));
+        _addSigner(wallet);
+        _setRegistry(address(v2));
+        council.push(wallet);
+        _assertUnregistered(5);
+    }
+
+    function _assertUnregistered(uint256 _expected) internal {
+        vm.stopPrank();
+        (, uint256 unregistered) = script.check(v2, condition, council);
+        assertEq(unregistered, _expected);
+        assertEq(script.unregistered(EncryptionRegistry(address(v2))), _expected);
     }
 
     function test_Proposal2_OnlyNamesSeatsThatAreReady() public {
@@ -370,24 +398,75 @@ contract PqaiUpgradeTest is PqCouncilTest {
     function test_Proposal2_TellsWhoIsLeftOut() public {
         _passEmergency(_proposal1());
         _migrateCouncil();
-        assertEq(script.unnamed(v2, council).length, 0);
-        address[] memory missing = script.unnamed(v2, new address[](0));
+        _assertUnnamed(0, 0);
+        (address[] memory missing, uint256 unknown) = script.unnamed(v2, new address[](0));
         assertEq(abi.encode(missing), abi.encode(council));
+        assertEq(unknown, 0);
 
         council[4] = address(emptyWallet);
         council[1] = agent;
-        missing = script.unnamed(v2, council);
-        assertEq(missing.length, 2);
+        (missing,) = script.unnamed(v2, council);
+        _assertUnnamed(2, 0);
         assertEq(missing[0], bob);
         assertEq(missing[1], erin);
         script.printProposal2(v2, uint64(block.timestamp + 30 days), council);
         // The ones that left do not count
         _removeSigner(erin);
-        assertEq(script.unnamed(v2, council).length, 1);
+        _assertUnnamed(1, 0);
+        // The registry does not know the ones that have not registered. They would lose the vote all the same
+        _addSigner(address(0x51));
+        _addSigner(address(0x52));
+        _assertUnnamed(1, 2);
+        council.push(address(0x52));
+        _assertUnnamed(1, 1);
+        council.pop();
 
         council[4] = council[0];
         vm.expectRevert("A member is repeated");
         _proposal2(30 days);
+    }
+
+    function _assertUnnamed(uint256 _known, uint256 _unknown) internal {
+        (address[] memory missing, uint256 unknown) = script.unnamed(v2, council);
+        assertEq(missing.length, _known);
+        assertEq(unknown, _unknown);
+    }
+
+    /// @dev Ending the requirement takes the vote from nobody, so it does not look for members that are left out
+    function test_Proposal2_EndsWithoutWarnings() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        council.pop();
+        _passEmergency(_proposal2(30 days));
+        assertFalse(v2.canVote(erin));
+
+        _passEmergency(script.proposal2(v2, 0, new address[](0)));
+        assertTrue(v2.canVote(erin));
+
+        vm.expectCall(address(signerList), "", 0);
+        script.printProposal2(v2, 0, new address[](0));
+    }
+
+    /// @dev The registry asks for minSignerListLength seats, also if the multisigs need fewer approvals
+    function test_RevertWhen_Proposal2_HasFewerMembersThanTheRegistryNeeds() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        vm.prank(address(dao));
+        signerList.updateSettings(SignerList.Settings(EncryptionRegistry(address(v2)), 5));
+        IDAO.Action[] memory actions = _proposal2(30 days);
+        council.pop();
+        vm.expectRevert("Too few members");
+        _proposal2(30 days);
+        vm.prank(address(dao));
+        vm.expectRevert(
+            abi.encodeWithSelector(IEncryptionRegistryV2.NotEnoughPqSeats.selector, 5, 4)
+        );
+        v2.requirePqUntil(uint64(block.timestamp + 30 days), council);
+        // It can always be ended
+        council.pop();
+        script.proposal2(v2, 0, council);
+        _passEmergency(actions);
+        assertTrue(v2.isPqRequired());
     }
 
     /// @dev Three seats are enough for the registry if the DAO lowers minSignerListLength, and not for the emergency path
@@ -396,41 +475,82 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _migrateCouncil();
         vm.prank(address(dao));
         signerList.updateSettings(SignerList.Settings(EncryptionRegistry(address(v2)), 3));
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         council.pop();
         _proposal2(30 days);
         council.pop();
         assertTrue(council.length == 3);
-        vm.expectRevert("Too few members to pass proposals");
+        vm.expectRevert("Too few members");
         _proposal2(30 days);
     }
 
     function test_CheckRevertsUnlessProposal1IsInForce() public {
         vm.expectRevert("The SignerList uses another registry");
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         _passEmergency(_proposal1());
-        script.check(v2, condition);
+        script.check(v2, condition, council);
 
         StandardProposalCondition other = new StandardProposalCondition(DURATION + 1);
         vm.expectRevert("Unexpected condition");
-        script.check(v2, other);
+        script.check(v2, other, council);
 
         _setDuration(DURATION - 1);
         vm.expectRevert("The multisig cannot create proposals");
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         _setDuration(DURATION + 1);
         vm.expectRevert("The condition is not in force");
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         _setDuration(DURATION);
 
         vm.startPrank(address(dao));
         dao.revoke(address(optimisticPlugin), address(multisig), PROPOSER);
         dao.grant(address(optimisticPlugin), address(multisig), PROPOSER);
         vm.expectRevert("The condition is not in force");
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         dao.revoke(address(optimisticPlugin), address(emergencyMultisig), PROPOSER);
         vm.expectRevert("Emergency path lost");
-        script.check(v2, condition);
+        script.check(v2, condition, council);
+    }
+
+    /// @dev A member can vote without having registered anything, so its seat counts too
+    function test_CheckCountsTheSeatsThatAreNotRegistered() public {
+        _passEmergency(_proposal1());
+        address[2] memory added = [address(0x51), address(0x52)];
+        for (uint256 i; i < 2; i++) {
+            _addSigner(added[i]);
+            council.push(added[i]);
+            voters.push(added[i]);
+        }
+        (uint256 ready, uint256 unregistered) = script.check(v2, condition, council);
+        assertEq(ready, 0);
+        assertEq(unregistered, 2);
+        _migrate(added[0]);
+        _migrate(carol);
+        (ready, unregistered) = script.check(v2, condition, council);
+        assertEq(ready, 2);
+        assertEq(unregistered, 2);
+        _migrateCouncil();
+        _passEmergency(_proposal2(30 days));
+        (ready,) = script.check(v2, condition, council);
+        assertEq(ready, 7);
+        voters = [added[0], added[1], bob, carol];
+        _passEmergency(new IDAO.Action[](0));
+    }
+
+    /// @dev A member that is left out must not go unnoticed
+    function test_RevertWhen_CheckDoesNotGetAllTheMembers() public {
+        _passEmergency(_proposal1());
+        _addSigner(address(0x51));
+        vm.expectRevert("A member is missing");
+        script.check(v2, condition, council);
+        council.push(erin);
+        vm.expectRevert("A member is repeated");
+        script.check(v2, condition, council);
+        council[5] = address(0x52);
+        vm.expectRevert("Not a member");
+        script.check(v2, condition, council);
+        council[5] = address(0x51);
+        script.check(v2, condition, council);
     }
 
     /// @dev Removed members, a suspended requirement and a Safe that went back to ECDSA only give warnings
@@ -446,14 +566,17 @@ contract PqaiUpgradeTest is PqCouncilTest {
         }
         _require(30 days);
         safe.setOwner(0, address(0x111));
-        script.check(v2, condition);
+        script.check(v2, condition, council);
         _removeSigner(erin);
-        script.check(v2, condition);
+        council.pop();
+        script.check(v2, condition, council);
         _addSigner(address(0x51));
         _addSigner(address(0x52));
         _removeSigner(david);
+        council[3] = address(0x51);
+        council.push(address(0x52));
         assertFalse(v2.isPqRequired());
-        script.check(v2, condition);
+        script.check(v2, condition, council);
     }
 
     function test_RevertWhen_TheScriptRunsOnAnotherNetwork() public {

@@ -15,7 +15,7 @@ import { Script, console2 as console } from "forge-std/Script.sol";
 
 /// @notice Deploys the contracts of the upgrade, prints the actions of each DAO proposal and checks the result. It only needs a deployer with gas: nothing changes on the DAO until its proposals are executed.
 /// @dev forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --broadcast --verify (plus the signer flags)
-///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "check(address,address)" <registry> <condition>
+///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
 contract PqaiUpgradeScript is Script {
     struct Deployment {
         DAO dao;
@@ -95,7 +95,7 @@ contract PqaiUpgradeScript is Script {
 
     /// @notice Starts or extends the requirement of post-quantum seats for the given members. Zero and an empty list end it.
     /// @dev Review the new key or wallet of each member and agent before: isPqSeat() does not see them.
-    /// A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here.
+    /// A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here too. If the same proposal changes these settings, compare them by hand.
     function proposal2(
         EncryptionRegistryV2 _v2,
         uint64 _until,
@@ -105,16 +105,12 @@ contract PqaiUpgradeScript is Script {
         view
         returns (IDAO.Action[] memory actions_)
     {
+        _requireDistinct(_members);
         for (uint256 i = 0; i < _members.length; i++) {
             require(_v2.isPqSeat(_members[i]), "A member is not ready");
-            for (uint256 j = 0; j < i; j++) {
-                require(_members[i] != _members[j], "A member is repeated");
-            }
         }
         if (_until != 0) {
-            require(
-                _members.length >= _minApprovals(deployment()), "Too few members to pass proposals"
-            );
+            require(_members.length >= _seatsNeeded(deployment()), "Too few members");
         }
 
         actions_ = new IDAO.Action[](1);
@@ -133,6 +129,9 @@ contract PqaiUpgradeScript is Script {
         view
     {
         _print("Proposal 2", proposal2(_v2, _until, _members));
+        // Everybody can vote after the end
+        if (_until == 0) return;
+
         SignerList _signerList = deployment().signerList;
         for (uint256 i = 0; i < _members.length; i++) {
             // Only right if a previous action of the same proposal adds it
@@ -140,22 +139,31 @@ contract PqaiUpgradeScript is Script {
                 console.log("WARNING: not a member yet:", _members[i]);
             }
         }
-        address[] memory _missing = unnamed(_v2, _members);
+        (address[] memory _missing, uint256 _unknown) = unnamed(_v2, _members);
         for (uint256 i = 0; i < _missing.length; i++) {
             console.log("WARNING: could not vote any more:", _missing[i]);
         }
+        if (_unknown != 0) {
+            console.log("WARNING: could not vote any more, and not registered:", _unknown);
+        }
     }
 
-    /// @notice The registered members that a list does not name
+    /// @notice The members that a list does not name: the registered ones, and how many others there are. The SignerList tells the number of its members, and not who they are.
+    /// @param _members Without repetitions
     function unnamed(
         EncryptionRegistryV2 _v2,
         address[] memory _members
     )
         public
         view
-        returns (address[] memory missing_)
+        returns (address[] memory missing_, uint256 unknown_)
     {
         SignerList _signerList = deployment().signerList;
+        unknown_ = _signerList.addresslistLength();
+        for (uint256 i = 0; i < _members.length; i++) {
+            if (_signerList.isListed(_members[i])) unknown_--;
+        }
+
         address[] memory _all = _v2.getRegisteredAccounts();
         missing_ = new address[](_all.length);
         uint256 _count;
@@ -166,6 +174,7 @@ contract PqaiUpgradeScript is Script {
             }
             if (!_named) missing_[_count++] = _all[i];
         }
+        unknown_ -= _count;
         assembly {
             mstore(missing_, _count)
         }
@@ -182,30 +191,42 @@ contract PqaiUpgradeScript is Script {
         actions_[1] = _useRegistry(address(deployment().registryV1));
     }
 
-    /// @notice The listed members that have no agent and no key on the given registry. The import does not include them, and they have to register again.
+    /// @notice How many members have to register on the second version, or again if this is about the first one: they have no X25519 key, so the emergency payloads cannot be encrypted for them.
     /// @dev Someone who left and came back may be missing, even if the first registry still returns their data. And the import leaves out the agent and the key of a member whose agent is a member too.
     function unregistered(EncryptionRegistry _registry) public view returns (uint256) {
         SignerList _signerList = deployment().signerList;
         address[] memory _members = _registry.getRegisteredAccounts();
-        uint256 _listed;
+        uint256 _registered;
         for (uint256 i = 0; i < _members.length; i++) {
             // The registry keeps a removed signer until the next one is added
             if (!_signerList.isListed(_members[i])) continue;
-            (address _agent,) = _registry.accounts(_members[i]);
-            if (_agent == address(0) || !_signerList.isListed(_agent)) _listed++;
+            (address _agent, bytes32 _key) = _registry.accounts(_members[i]);
+            if (_key == 0 || (_agent != address(0) && _signerList.isListed(_agent))) continue;
+            _registered++;
         }
-        return _signerList.addresslistLength() - _listed;
+        return _signerList.addresslistLength() - _registered;
     }
 
     /// @notice Reverts unless proposal 1 has been executed as expected. Prints the state of each seat.
+    /// @param _members Every member, also the ones that are not registered. The SignerList does not tell who they are, only its events do, and a list that is not complete is rejected.
+    /// @return ready_ The seats that proposal 2 can name today
+    /// @return unregistered_ See unregistered()
     function check(
         EncryptionRegistryV2 _v2,
-        StandardProposalCondition _condition
+        StandardProposalCondition _condition,
+        address[] memory _members
     )
         public
         view
+        returns (uint256 ready_, uint256 unregistered_)
     {
         Deployment memory _d = deployment();
+        _requireDistinct(_members);
+        for (uint256 i = 0; i < _members.length; i++) {
+            require(_d.signerList.isListed(_members[i]), "Not a member");
+        }
+        require(_members.length == _d.signerList.addresslistLength(), "A member is missing");
+
         (EncryptionRegistry _current, uint16 _minLength) = _d.signerList.settings();
         require(address(_current) == address(_v2), "The SignerList uses another registry");
         require(
@@ -234,21 +255,17 @@ contract PqaiUpgradeScript is Script {
             console.log("WARNING: the requirement is suspended");
         }
 
-        address[] memory _members = _v2.getRegisteredAccounts();
-        uint256 _ready;
         for (uint256 i = 0; i < _members.length; i++) {
-            if (!_d.signerList.isListed(_members[i])) continue;
             _printSeat(_v2, _members[i]);
             if (_v2.isPqSeat(_members[i])) {
-                _ready++;
+                ready_++;
             } else if (_required && _v2.canVote(_members[i])) {
                 console.log("  WARNING: approved, and ECDSA controls it again");
             }
         }
-        console.log("Seats ready for proposal 2:", _ready, "needed:", _minLength);
-        console.log(
-            "Members without a registration:", unregistered(EncryptionRegistry(address(_v2)))
-        );
+        console.log("Seats ready for proposal 2:", ready_, "needed:", _seatsNeeded(_d));
+        unregistered_ = unregistered(EncryptionRegistry(address(_v2)));
+        console.log("Members that have to register:", unregistered_);
     }
 
     function _printSeat(EncryptionRegistryV2 _v2, address _member) internal view {
@@ -260,6 +277,21 @@ contract PqaiUpgradeScript is Script {
         console.log(
             "  X25519 key:", _key != 0, "ML-KEM key:", _v2.pqPublicKeyOf(_member).length != 0
         );
+    }
+
+    function _requireDistinct(address[] memory _members) internal pure {
+        for (uint256 i = 0; i < _members.length; i++) {
+            for (uint256 j = 0; j < i; j++) {
+                require(_members[i] != _members[j], "A member is repeated");
+            }
+        }
+    }
+
+    /// @dev So that the registry accepts the proposal, and both multisigs can pass the next one
+    function _seatsNeeded(Deployment memory _d) internal view returns (uint256) {
+        (, uint16 _minLength) = _d.signerList.settings();
+        uint256 _approvals = _minApprovals(_d);
+        return _minLength > _approvals ? _minLength : _approvals;
     }
 
     /// @dev The highest of both multisigs

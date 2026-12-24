@@ -145,8 +145,8 @@ A seat is post-quantum when an ECDSA key controls neither the member nor its age
 # Deploy, and print proposal 1 and its rollback
 forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --broadcast --verify
 
-# After proposal 1 has been executed: check it and print the state of each seat
-forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address)" <registry> <condition>
+# After proposal 1 has been executed: check it and print the state of each seat. Name every member, also the ones that have not registered
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
 ```
 
 Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, except the ones that the script counts as "Members that have to register again", and open proposals keep their approvals. If the DAO rolls back and wants the second version again later, deploy a new one, because the old one has missed the changes in between.

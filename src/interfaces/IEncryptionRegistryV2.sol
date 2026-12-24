@@ -6,7 +6,8 @@ import { EncryptionRegistry } from "../EncryptionRegistry.sol";
 import { IEncryptionRegistry } from "./IEncryptionRegistry.sol";
 
 interface IEncryptionRegistryV2 is IEncryptionRegistry {
-    /// @notice Emitted when the ML-KEM-768 key of an account is defined, or erased (empty) because the account is no longer listed
+    /// @notice Emitted when the ML-KEM-768 key of an account is defined, or erased (empty) by EncryptionRegistryV2.removeUnused(), or because someone else appoints the agent of an account that is no longer listed
+    /// @dev Not when the account changes its agent: AgentAppointed means that its keys are erased too
     event PqPublicKeySet(address account, bytes publicKey);
 
     /// @notice Emitted when the DAO starts, extends or ends (zero) the requirement of post-quantum seats

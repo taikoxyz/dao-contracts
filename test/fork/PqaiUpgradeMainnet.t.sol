@@ -128,7 +128,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
         vm.prank(voters[0]);
         multisig.approve(inFlight, false);
         _passEmergency(_proposal1());
-        new PqaiUpgradeScript().check(v2, condition);
+        (, uint256 unregistered) = new PqaiUpgradeScript().check(v2, condition, members);
+        assertEq(unregistered, 0, "Everybody has a key today");
         _assertUntouched(address(v2));
         for (uint256 i = 1; i < 3; i++) {
             vm.prank(voters[i]);
@@ -187,7 +188,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         emergencyMultisig.execute(id, "ipfs://", actions);
         assertEq(v2.pqRequiredUntil(), until);
         assertTrue(v2.isPqRequired());
-        script.check(v2, condition);
+        script.check(v2, condition, members);
 
         // The council works, on both paths
         vm.roll(block.number + 1);
@@ -272,7 +273,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         (voters[0], voters[1]) = (added[0], added[1]);
         vm.roll(block.number + 1);
         assertTrue(v2.isPqRequired());
-        script.check(v2, condition);
+        script.check(v2, condition, members);
         _passEmergency(new IDAO.Action[](0));
 
         // Without it, the requirement is suspended instead of blocking the emergency path
@@ -285,7 +286,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         (voters[0], voters[1]) = (added[0], added[1]);
         vm.roll(block.number + 1);
         assertFalse(v2.isPqRequired());
-        script.check(v2, condition);
+        script.check(v2, condition, members);
         _passEmergency(new IDAO.Action[](0));
     }
 

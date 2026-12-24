@@ -75,6 +75,9 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
 
     mapping(address => bytes) internal pqPublicKeys;
 
+    /// @dev The last block in which each account, or its agent, registered something. See removeUnused()
+    mapping(address => uint256) internal registeredAtBlock;
+
     constructor(SignerList _signerList) {
         if (!IERC165(address(_signerList)).supportsInterface(type(ISignerList).interfaceId)) {
             revert InvalidAddressList();
@@ -236,10 +239,12 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         for (uint256 i = 0; i < accountList.length;) {
             address _account = accountList[i];
             // A signer that comes back must not get its old agent back. SignerList.removeSigners() does not call this function, so what a signer has when it is added is from its previous time.
-            // Within one block, a signer that is removed and added has not left, unless this runs in between. And a new one that registers may have to do it again
+            // What it has registered in the same block is new, because only a signer can register. What was imported in the same block may be old.
+            // Within one block, a signer that is removed and added has not left, unless this runs in between
             if (
                 !signerList.isListed(_account)
-                    || !signerList.isListedAtBlock(_account, block.number - 1)
+                    || (registeredAtBlock[_account] != block.number
+                        && !signerList.isListedAtBlock(_account, block.number - 1))
             ) {
                 _forget(_account);
                 // Swap it with the last element and remove it
@@ -248,9 +253,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
                 continue;
             }
             // An agent that becomes a signer only votes for itself. Without this, the signer that appointed it could not vote
-            if (_isAgentListed(accounts[_account].appointedAgent)) {
-                _setAgent(_account, address(0));
-            }
+            if (_isAgentListed(accounts[_account].appointedAgent)) _forget(_account);
             unchecked {
                 i++;
             }
@@ -415,7 +418,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
         return (true, abi.decode(_data, (uint256[])));
     }
 
-    /// @dev Replaces the agent of an account, or removes it (zero), and erases its keys
+    /// @dev Replaces the agent of an account, or removes it (zero), and erases its keys. As on the first version, AgentAppointed stands for both
     function _setAgent(address _account, address _agent) internal {
         delete registeredAppointerOf[accounts[_account].appointedAgent];
         // The keys too: the old agent should no longer be able to see new content
@@ -445,6 +448,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     function _register(address _account) internal {
+        registeredAtBlock[_account] = block.number;
         for (uint256 i = 0; i < accountList.length; i++) {
             if (accountList[i] == _account) return;
         }

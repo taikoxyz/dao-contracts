@@ -115,6 +115,28 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.getRegisteredAccounts().length, 5);
     }
 
+    /// @dev A signer that is added in the block of the import may bring what it had before it left. If there is a clean-up in the same block, it starts again
+    function test_WhatIsImportedDoesNotCountAsNew() public {
+        _addSigner(address(0x5555));
+        _removeSigner(alice);
+        vm.roll(block.number + 1);
+        _addSigner(alice);
+        _switch();
+        _assertRecords(alice, agent, "alice", 0);
+        uint256 snap = vmState.snapshotState();
+        _addSigner(address(0x6666));
+        _assertRecords(alice, address(0), 0, 0);
+        assertEq(v2.registeredAppointerOf(agent), address(0));
+        _assertRecords(bob, address(0), bytes32(uint256(uint160(bob))), 0);
+
+        // What she registers after the import does
+        vmState.revertToState(snap);
+        vm.prank(alice);
+        v2.appointAgent(wallet);
+        _addSigner(address(0x6666));
+        _assertRecords(alice, wallet, 0, 0);
+    }
+
     /// @dev On the deployed version, the agent only votes for itself, and the vote of Alice is locked until she changes her agent. The import unlocks it
     function test_DoesNotImportAnAgentThatIsNowAMember() public {
         _addSigner(agent);
@@ -598,6 +620,69 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertEq(v2.registeredAppointerOf(agent), address(0));
     }
 
+    /// @dev Adding a signer cleans the list, and anyone else can do it too. What a new member has registered since it joined must stay
+    function test_ANewMemberKeepsWhatItRegistersInTheSameBlock() public {
+        _switch();
+        address[4] memory added = [address(0x51), address(0x52), address(0x53), address(0x54)];
+        for (uint256 i; i < 4; i++) {
+            _addSigner(added[i]);
+        }
+        // Each kind of write counts
+        vm.prank(added[0]);
+        v2.appointAgent(wallet);
+        vm.startPrank(wallet);
+        v2.setPublicKey(added[0], "x25519");
+        v2.setPqPublicKey(added[0], _pqKey(1));
+        vm.stopPrank();
+        vm.prank(added[1]);
+        v2.appointAgent(address(0x99));
+        vm.prank(added[2]);
+        v2.setOwnPublicKey("own");
+        vm.prank(added[3]);
+        v2.setPqPublicKey(added[3], _pqKey(4));
+
+        for (uint256 i; i < 3; i++) {
+            if (i == 0) _addSigner(address(0x55));
+            if (i == 1) v2.removeUnused();
+            // Nor does it happen later
+            if (i == 2) vm.roll(block.number + 1);
+            if (i == 2) _addSigner(address(0x56));
+            _assertRecords(added[0], wallet, "x25519", 1);
+            _assertRecords(added[1], address(0x99), 0, 0);
+            _assertRecords(added[2], address(0), "own", 0);
+            _assertRecords(added[3], address(0), 0, 4);
+            assertEq(v2.registeredAppointerOf(wallet), added[0]);
+            assertEq(v2.getRegisteredAccounts().length, 9);
+        }
+        vm.roll(block.number + 1);
+        (uint256 id, uint256 emergencyId) = (_create(), _createEmergency());
+        _assertCanApprove(id, emergencyId, wallet, true);
+        _assertCanApprove(id, emergencyId, added[0], false);
+    }
+
+    /// @dev What it registered before it left does not count as new, whenever that was
+    function test_ANewMemberDoesNotKeepWhatItRegisteredBefore() public {
+        _switch();
+        address frank = address(0x51);
+        _addSigner(frank);
+        vm.prank(frank);
+        v2.appointAgent(wallet);
+        _removeSigner(frank);
+        vm.roll(block.number + 1);
+        _addSigner(frank);
+        _assertRecords(frank, address(0), 0, 0);
+        assertEq(v2.registeredAppointerOf(wallet), address(0));
+
+        // Nor does it if it has left in the meantime, and someone has called removeUnused()
+        vm.prank(frank);
+        v2.appointAgent(wallet);
+        _removeSigner(frank);
+        v2.removeUnused();
+        _addSigner(frank);
+        _assertRecords(frank, address(0), 0, 0);
+        assertEq(v2.registeredAppointerOf(wallet), address(0));
+    }
+
     /// @dev What the documentation tells the DAO to do: the old contract does not know what happened after the rollback
     function test_AfterARollbackANewRegistryIsNeeded() public {
         _switch();
@@ -641,8 +726,7 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         _setAllRecords();
         uint256 open = _create();
         uint256 openEmergency = _createEmergency();
-        vm.expectEmit(true, true, true, true, address(v2));
-        emit AgentAppointed(alice, address(0));
+        _expectErased(alice);
         _addSigner(agent);
         _assertRecords(alice, address(0), 0, 0);
         _assertRecords(bob, wallet, "bob", 2);
