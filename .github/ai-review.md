@@ -7,6 +7,6 @@ Look hardest at:
 - Changes to upgradeable contracts: the storage layout must stay compatible with the deployed version, and a new initializer must not be callable by others or twice.
 - What happens to proposals that are open during an upgrade or a change of the settings or the signers.
 
-The CI already builds the contracts, runs all tests, formats the code, and checks that the `*_Layout.sol` files are up to date and compatible. Don't report what it would catch.
+The CI already builds the contracts, runs all tests, formats the code, and checks that the `*_Layout.sol` files are up to date and compatible. Don't repeat what these checks report, but do report a change that weakens, skips or bypasses one of them.
 
 `*_Layout.sol` files are generated. Contracts in `lib/` are dependencies.

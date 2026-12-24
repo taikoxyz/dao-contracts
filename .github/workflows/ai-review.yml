@@ -2,6 +2,7 @@ name: AI review
 
 # Which AIs review, and when, is set for the whole organization: https://github.com/taikoxyz/pr-ai-review
 # To ask for a review, set the label review:claude or review:openai, or comment `/review`.
+# A pull request from a fork needs the comment: GitHub gives its other events no API keys.
 # The shared workflow skips drafts, and checks who may comment, before any job gets an API key.
 
 on:
