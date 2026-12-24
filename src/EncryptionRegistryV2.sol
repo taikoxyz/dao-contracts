@@ -71,8 +71,9 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     /// @inheritdoc IEncryptionRegistryV2
     uint64 public pqRequiredUntil;
 
-    /// @dev Grows each time that the DAO sets the requirement, so that the seats of the previous time no longer count
-    uint64 internal pqRound;
+    /// @inheritdoc IEncryptionRegistryV2
+    /// @dev The seats of the previous rounds no longer count
+    uint64 public pqRound;
 
     /// @dev The last round in which the DAO approved each seat
     mapping(address => uint64) internal pqApprovedRound;

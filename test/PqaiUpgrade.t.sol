@@ -2,6 +2,7 @@
 pragma solidity ^0.8.17;
 
 import { PqaiUpgradeScript } from "../script/PqaiUpgrade.s.sol";
+import { EmergencyMultisig } from "../src/EmergencyMultisig.sol";
 import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
 import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
 import { Multisig } from "../src/Multisig.sol";
@@ -52,7 +53,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
     }
 
     function _proposal2(uint256 _period) internal view returns (IDAO.Action[] memory) {
-        return script.proposal2(v2, uint64(block.timestamp + _period), council);
+        return script.proposal2(v2, checks, uint64(block.timestamp + _period), council);
     }
 
     function _assertRegistry(address _registry) internal {
@@ -70,10 +71,11 @@ contract PqaiUpgradeTest is PqCouncilTest {
 
     // Proposal 1
 
-    function test_Proposal1_HasSixActionsWithoutValue() public {
+    function test_Proposal1_HasSevenActionsWithoutValue() public {
         IDAO.Action[] memory actions = _proposal1();
-        assertEq(actions.length, 6);
-        address[6] memory to = [
+        assertEq(actions.length, 7);
+        address[7] memory to = [
+            address(checks),
             address(checks),
             address(checks),
             address(v2),
@@ -81,15 +83,16 @@ contract PqaiUpgradeTest is PqCouncilTest {
             address(dao),
             address(dao)
         ];
-        bytes4[6] memory selectors = [
+        bytes4[7] memory selectors = [
             UpgradeChecks.requireSignerListSettings.selector,
             UpgradeChecks.requireDuration.selector,
+            UpgradeChecks.requirePermission.selector,
             EncryptionRegistryV2.importAccounts.selector,
             SignerList.updateSettings.selector,
             PermissionManager.revoke.selector,
             PermissionManager.grantWithCondition.selector
         ];
-        for (uint256 i; i < 6; i++) {
+        for (uint256 i; i < 7; i++) {
             assertEq(actions[i].to, to[i]);
             assertEq(actions[i].value, 0);
             assertEq(bytes4(actions[i].data), selectors[i]);
@@ -158,7 +161,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         );
         IDAO.Action[] memory actions = _proposal1();
         uint256 id = _approveEmergency(actions);
-        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 3));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 4));
         emergencyMultisig.execute(id, "ipfs://", actions);
         assertEq(v2.getRegisteredAccounts().length, 0);
         _assertRegistryIsV1();
@@ -197,6 +200,18 @@ contract PqaiUpgradeTest is PqCouncilTest {
             script.rollback(v2, UpgradeChecks(wrong[i]));
             _expectRevert(reason);
             script.printRollback(v2, UpgradeChecks(wrong[i]), council);
+            _expectRevert(reason);
+            script.proposal2(v2, UpgradeChecks(wrong[i]), 0, new address[](0));
+        }
+        _migrateCouncil();
+        for (uint256 i; i < wrong.length; i++) {
+            uint64 until = uint64(block.timestamp + 180 days);
+            bytes memory reason =
+                wrong[i] == address(v2) ? bytes("") : bytes("Address: call to non-contract");
+            _expectRevert(reason);
+            script.proposal2(v2, UpgradeChecks(wrong[i]), until, council);
+            _expectRevert(reason);
+            script.printProposal2(v2, UpgradeChecks(wrong[i]), until, council);
         }
         _passRollback();
         _assertRegistry(address(v1));
@@ -307,12 +322,45 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _assertSettings(address(registry), minLength);
     }
 
+    /// @dev Also years later, because a proposal that has passed does not expire
+    function test_RevertWhen_ThePermissionChangesBeforeTheExecution() public {
+        IDAO.Action[] memory actions = _proposal1();
+        uint256 id = _approveStandard(actions);
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+        vm.prank(address(dao));
+        dao.revoke(address(optimisticPlugin), address(multisig), PROPOSER);
+        for (uint256 i; i < 2; i++) {
+            vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 2));
+            optimisticPlugin.execute(id);
+            assertFalse(_canPropose(address(multisig), DURATION), "It must not come back");
+            _assertSettings(address(v1), MIN_LENGTH);
+            vm.warp(block.timestamp + 1000 days);
+        }
+        vm.expectRevert(UpgradeChecks.PermissionChanged.selector);
+        script.proposal1(v2, condition, checks);
+
+        // Under a condition of the DAO, which the proposal would replace
+        StandardProposalCondition other = new StandardProposalCondition(DURATION - 1);
+        vm.prank(address(dao));
+        dao.grantWithCondition(address(optimisticPlugin), address(multisig), PROPOSER, other);
+        assertTrue(_canPropose(address(multisig), DURATION));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 2));
+        optimisticPlugin.execute(id);
+        assertTrue(_canPropose(address(multisig), DURATION - 1), "The condition of the DAO");
+
+        vmState.revertToState(snap);
+        optimisticPlugin.execute(id);
+        _assertRegistry(address(v2));
+        script.check(v2, condition, council);
+    }
+
     /// @dev Why the plain grant is revoked before
     function test_RevertWhen_Proposal1_DoesNotRevokeFirst() public {
         IDAO.Action[] memory actions = _proposal1();
-        actions[4] = actions[3];
+        actions[5] = actions[4];
         uint256 id = _approveEmergency(actions);
-        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 5));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 6));
         emergencyMultisig.execute(id, "ipfs://", actions);
     }
 
@@ -407,14 +455,17 @@ contract PqaiUpgradeTest is PqCouncilTest {
         address frank = address(0xf4a2c);
         _migrate(frank);
         council[4] = frank;
-        IDAO.Action[] memory actions = new IDAO.Action[](3);
+        IDAO.Action[] memory actions = new IDAO.Action[](5);
         actions[0] = IDAO.Action(
             address(signerList), 0, abi.encodeCall(signerList.addSigners, (_one(frank)))
         );
         actions[1] = IDAO.Action(
             address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_one(erin)))
         );
-        actions[2] = _proposal2(200 days)[0];
+        IDAO.Action[] memory renewal = _proposal2(200 days);
+        for (uint256 i; i < 3; i++) {
+            actions[2 + i] = renewal[i];
+        }
         _passStandard(actions);
         voters = [frank, david, carol, safe];
         _passEmergency(new IDAO.Action[](0));
@@ -600,6 +651,63 @@ contract PqaiUpgradeTest is PqCouncilTest {
         script.printRollback(v2, checks, council);
     }
 
+    /// @dev Nothing on chain stops it: a member could otherwise prevent the rollback. The script tells it when it runs again
+    function test_TheRollbackTellsWhatChangesWhileItIsPending() public {
+        _passEmergency(_proposal1());
+        _assertDifferences("", "");
+        uint256 id = _approveStandard(script.rollback(v2, checks));
+        // The key of her agent leaked
+        vm.startPrank(alice);
+        v2.appointAgent(wallet);
+        vm.startPrank(wallet);
+        v2.setPublicKey(alice, "wallet");
+        vm.stopPrank();
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        _assertDifferences(abi.encode(alice), abi.encode(alice));
+        script.printRollback(v2, checks, council);
+        uint256 snap = vmState.snapshotState();
+        optimisticPlugin.execute(id);
+        vm.roll(block.number + 1);
+        voters[0] = bob;
+        _assertVotes(agent, true);
+        vmState.revertToState(snap);
+
+        // On the first registry too, as the script says
+        vm.startPrank(alice);
+        v1.appointAgent(wallet);
+        vm.startPrank(wallet);
+        v1.setPublicKey(alice, "wallet");
+        vm.stopPrank();
+        _assertDifferences("", "");
+        optimisticPlugin.execute(id);
+        vm.roll(block.number + 1);
+        _assertVotes(agent, false);
+        _assertVotes(wallet, true);
+    }
+
+    function test_TheRollbackHasFourActionsWithoutValue() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        _passEmergency(_proposal2(180 days));
+        IDAO.Action[] memory actions = script.rollback(v2, checks);
+        assertEq(actions.length, 4);
+        address[4] memory to = [address(checks), address(checks), address(v2), address(signerList)];
+        bytes[4] memory data = [
+            abi.encodeCall(
+                checks.requireSignerListSettings,
+                (signerList, EncryptionRegistry(address(v2)), MIN_LENGTH)
+            ),
+            abi.encodeCall(checks.requirePqRound, (v2, 1)),
+            abi.encodeCall(v2.requirePqUntil, (0, new address[](0))),
+            abi.encodeCall(signerList.updateSettings, (SignerList.Settings(v1, MIN_LENGTH)))
+        ];
+        for (uint256 i; i < 4; i++) {
+            assertEq(actions[i].to, to[i]);
+            assertEq(actions[i].value, 0);
+            assertEq(actions[i].data, data[i]);
+        }
+    }
+
     function _passRollback() internal {
         _passEmergency(script.rollback(v2, checks));
         vm.roll(block.number + 1);
@@ -682,13 +790,23 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _passEmergency(_proposal1());
         _migrateCouncil();
         IDAO.Action[] memory actions = _proposal2(30 days);
-        assertEq(actions.length, 1);
-        assertEq(actions[0].to, address(v2));
+        assertEq(actions.length, 3);
+        assertEq(actions[0].to, address(checks));
+        assertEq(actions[0].data, abi.encodeCall(checks.requirePqRound, (v2, 0)));
+        assertEq(actions[1].to, address(v2));
         assertEq(
-            actions[0].data,
+            actions[1].data,
             abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council))
         );
-        script.printProposal2(v2, uint64(block.timestamp + 30 days), council);
+        assertEq(actions[2].to, address(checks));
+        assertEq(
+            actions[2].data,
+            abi.encodeCall(checks.requireSeats, (v2, council, multisig, emergencyMultisig))
+        );
+        for (uint256 i; i < 3; i++) {
+            assertEq(actions[i].value, 0);
+        }
+        script.printProposal2(v2, checks, uint64(block.timestamp + 30 days), council);
         for (uint256 i; i < council.length; i++) {
             bytes memory code = council[i].code;
             vm.etch(council[i], "");
@@ -713,7 +831,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _assertUnnamed(2, 0);
         assertEq(missing[0], bob);
         assertEq(missing[1], erin);
-        script.printProposal2(v2, uint64(block.timestamp + 30 days), council);
+        script.printProposal2(v2, checks, uint64(block.timestamp + 30 days), council);
         // The ones that left do not count
         _removeSigner(erin);
         _assertUnnamed(1, 0);
@@ -744,11 +862,13 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _passEmergency(_proposal2(30 days));
         assertFalse(v2.canVote(erin));
 
-        _passEmergency(script.proposal2(v2, 0, new address[](0)));
+        IDAO.Action[] memory actions = script.proposal2(v2, checks, 0, new address[](0));
+        assertEq(actions.length, 2);
+        _passEmergency(actions);
         assertTrue(v2.canVote(erin));
 
         vm.expectCall(address(signerList), "", 0);
-        script.printProposal2(v2, 0, new address[](0));
+        script.printProposal2(v2, checks, 0, new address[](0));
     }
 
     /// @dev The registry asks for minSignerListLength seats, also if the multisigs need fewer approvals
@@ -768,7 +888,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         v2.requirePqUntil(uint64(block.timestamp + 30 days), council);
         // It can always be ended
         council.pop();
-        script.proposal2(v2, 0, council);
+        script.proposal2(v2, checks, 0, council);
         _passEmergency(actions);
         assertTrue(v2.isPqRequired());
     }
@@ -786,6 +906,221 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertTrue(council.length == 3);
         vm.expectRevert("Too few members");
         _proposal2(30 days);
+    }
+
+    /// @dev An older list must not replace a newer one, and give the vote back to a seat that the DAO has left out. Nor may an older end or rollback switch off what the DAO has required since
+    function test_RevertWhen_TheRequirementChangesBeforeTheExecution() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        _passEmergency(_proposal2(180 days));
+        uint64 until = v2.pqRequiredUntil();
+
+        IDAO.Action[][3] memory pending = [
+            script.proposal2(v2, checks, until, council),
+            script.proposal2(v2, checks, 0, new address[](0)),
+            script.rollback(v2, checks)
+        ];
+        uint256[3] memory ids;
+        for (uint256 i; i < 3; i++) {
+            ids[i] = _approveStandard(pending[i]);
+        }
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+        for (uint256 change; change < 3; change++) {
+            council.pop();
+            if (change == 0) {
+                // Without Erin, and with the same date: comparing it would not be enough
+                vm.prank(address(dao));
+                v2.requirePqUntil(until, council);
+            } else if (change == 1) {
+                _require(300 days);
+            } else {
+                _endRequirement();
+            }
+            uint64 now_ = v2.pqRequiredUntil();
+            for (uint256 i; i < 3; i++) {
+                vm.expectRevert(
+                    abi.encodeWithSelector(DAO.ActionFailed.selector, i == 2 ? uint256(1) : 0)
+                );
+                optimisticPlugin.execute(ids[i]);
+            }
+            assertEq(v2.pqRequiredUntil(), now_);
+            assertEq(v2.canVote(erin), change == 2);
+            _assertSettings(address(v2), MIN_LENGTH);
+            vmState.revertToState(snap);
+        }
+
+        // Each one passes if nothing has changed, and stops the ones that were made with it
+        for (uint256 i; i < 3; i++) {
+            optimisticPlugin.execute(ids[i]);
+            assertEq(v2.isPqRequired(), i == 0);
+            for (uint256 j; j < 3; j++) {
+                if (j == i) continue;
+                vm.expectRevert();
+                optimisticPlugin.execute(ids[j]);
+            }
+            vmState.revertToState(snap);
+        }
+    }
+
+    /// @dev More approvals than seats would lock the council until the requirement ends. The registry does not see it
+    function test_RevertWhen_TooFewSeatsRemainForTheApprovals() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        IDAO.Action[] memory five = _proposal2(180 days);
+        council.pop();
+        IDAO.Action[] memory four = _proposal2(180 days);
+        for (uint256 i; i < 3; i++) {
+            uint256 snap = vmState.snapshotState();
+            uint256 id = _approveEmergency(four);
+            uint256 fiveId = _approveEmergency(five);
+            _setApprovals(i == 1 ? 3 : 5, i == 0 ? 4 : 5);
+            _assertStopped(id, four, 2);
+            assertEq(v2.pqRequiredUntil(), 0);
+            assertTrue(v2.canVote(erin));
+            // With the fifth seat, it is enough
+            emergencyMultisig.execute(fiveId, "ipfs://", five);
+            assertTrue(v2.isPqRequired());
+            vmState.revertToState(snap);
+        }
+
+        // The approvals have not changed, and one of the seats went back to ECDSA
+        _setSettings(address(v2), MIN_LENGTH - 1);
+        vm.roll(block.number + 1);
+        uint256 last = _approveEmergency(four);
+        bytes memory code = council[3].code;
+        vm.etch(council[3], "");
+        _assertStopped(last, four, 2);
+        vm.etch(council[3], code);
+        emergencyMultisig.execute(last, "ipfs://", four);
+        assertTrue(v2.isPqRequired());
+    }
+
+    function _setApprovals(uint16 _standard, uint16 _emergency) internal {
+        vm.startPrank(address(dao));
+        multisig.updateMultisigSettings(
+            Multisig.MultisigSettings(true, _standard, DURATION, signerList, 10 days)
+        );
+        emergencyMultisig.updateMultisigSettings(
+            EmergencyMultisig.MultisigSettings(true, _emergency, signerList, 10 days)
+        );
+        vm.stopPrank();
+    }
+
+    /// @dev What the script accepts can be executed today and after the longest wait
+    function testFuzz_Proposal2_HasADateThatWorks(uint64 _until) public {
+        vm.warp(1000 days);
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        uint256 first = block.timestamp + script.longestWait() + 1;
+        uint256 last = block.timestamp + 365 days;
+        if (_until % 4 != 0) _until = uint64(bound(_until, 0, last + 100 days));
+        if (_until == 0) _until = 1;
+        if (_until < first) {
+            vm.expectRevert("The date is too early");
+            script.proposal2(v2, checks, _until, council);
+            return;
+        } else if (_until > last) {
+            vm.expectRevert("The date is too far away");
+            script.proposal2(v2, checks, _until, council);
+            return;
+        }
+        IDAO.Action[] memory actions = script.proposal2(v2, checks, _until, council);
+        uint256 id = _approveStandardLate(actions);
+        uint256 snap = vmState.snapshotState();
+        optimisticPlugin.execute(id);
+        assertTrue(v2.isPqRequired());
+        vmState.revertToState(snap);
+        vm.warp(1000 days);
+        _passEmergency(actions);
+        assertEq(v2.pqRequiredUntil(), _until);
+    }
+
+    function test_Proposal2_TheDatesAreExact() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        // Of the test DAO: to approve, to veto, to exit, and for the vetoes of the L2
+        assertEq(script.longestWait(), 10 days + DURATION + EXIT_WINDOW + 2 days);
+        uint256 wait = script.longestWait();
+        vm.expectRevert("The date is too early");
+        _proposal2(wait);
+        _proposal2(wait + 1);
+        _passEmergency(_proposal2(365 days));
+        vm.expectRevert("The date is too far away");
+        _proposal2(365 days + 1);
+        vm.expectRevert(IEncryptionRegistryV2.InvalidRequirementPeriod.selector);
+        _require(365 days + 1);
+    }
+
+    /// @dev The approvals come in the last second. Then it waits for the vetoes and the exit window
+    function _approveStandardLate(IDAO.Action[] memory _actions) internal returns (uint256 pid) {
+        uint256 id = _create(voters[0], _actions);
+        uint256 index = optimisticPlugin.proposalCount();
+        vm.warp(block.timestamp + 10 days - 1);
+        for (uint256 i; i < 3; i++) {
+            vm.prank(voters[i]);
+            multisig.approve(id, i == 2);
+        }
+        pid = block.timestamp << 128 | (block.timestamp + DURATION) << 64 | index;
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+    }
+
+    /// @dev The registry leaves out a seat that takes too much gas to check, so the script must not count it as ready
+    function test_Proposal2_ChecksTheSeatsWithTheGasOfTheRegistry() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        address inner = address(new SafeMock(_repeat(address(emptyWallet), 10), 1));
+        for (uint256 i; i < 2; i++) {
+            uint256 snap = vmState.snapshotState();
+            address safe = address(new SafeMock(_repeat(inner, i == 0 ? 10 : 90), 1));
+            _addSigner(safe);
+            council.push(safe);
+            assertTrue(v2.isPqSeat(safe), "With enough gas");
+            (uint256 ready,) = script.check(v2, condition, council);
+            assertEq(ready, i == 0 ? 6 : 5);
+            if (i == 1) vm.expectRevert("A member is not ready");
+            _proposal2(180 days);
+            _require(180 days);
+            assertEq(v2.canVote(safe), i == 0, "The registry says the same");
+            script.check(v2, condition, council);
+            vmState.revertToState(snap);
+        }
+    }
+
+    function _repeat(
+        address _who,
+        uint256 _times
+    )
+        internal
+        pure
+        returns (address[] memory list)
+    {
+        list = new address[](_times);
+        for (uint256 i; i < _times; i++) {
+            list[i] = _who;
+        }
+    }
+
+    /// @dev To the unit, on both sides
+    function test_TheScriptKnowsTheGasOfTheRegistry() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        for (uint256 i; i < council.length; i++) {
+            bytes memory call = abi.encodeCall(v2.isPqSeat, (council[i]));
+            vm.expectCall(address(v2), 0, 1_500_000, call, 2);
+        }
+        IDAO.Action[] memory actions = _proposal2(180 days);
+        vm.prank(address(dao));
+        (bool ok,) = actions[1].to.call(actions[1].data);
+        assertTrue(ok);
+    }
+
+    function test_RevertWhen_Proposal2_IsMadeBeforeTheSwitch() public {
+        _migrateCouncil();
+        vm.expectRevert("The SignerList uses another registry");
+        _proposal2(180 days);
+        _passEmergency(_proposal1());
+        _proposal2(180 days);
     }
 
     function test_CheckRevertsUnlessProposal1IsInForce() public {

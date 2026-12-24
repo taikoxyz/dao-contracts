@@ -1343,6 +1343,30 @@ contract EncryptionRegistryV2Test is PqCouncilTest {
         assertTrue(multisig.canApprove(id, erin));
     }
 
+    /// @dev Each time that the DAO sets or ends it, also with the same date and list, and not when it fails
+    function test_CountsTheRounds() public {
+        _switch();
+        _migrateCouncil();
+        assertEq(v2.pqRound(), 0);
+        _require(30 days);
+        assertEq(v2.pqRound(), 1);
+        _require(30 days);
+        assertEq(v2.pqRound(), 2);
+        _endRequirement();
+        assertEq(v2.pqRound(), 3);
+        _endRequirement();
+        assertEq(v2.pqRound(), 4);
+        vm.expectRevert(IEncryptionRegistryV2.OnlyDao.selector);
+        v2.requirePqUntil(0, new address[](0));
+        _expectRequireRevert(
+            0, abi.encodeWithSelector(IEncryptionRegistryV2.InvalidRequirementPeriod.selector)
+        );
+        assertEq(v2.pqRound(), 4);
+        _require(30 days);
+        vm.warp(block.timestamp + 31 days);
+        assertEq(v2.pqRound(), 5, "The end of the period changes nothing");
+    }
+
     function test_EmitsTheApprovedSeats() public {
         _switch();
         _migrateCouncil();

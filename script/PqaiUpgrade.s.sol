@@ -18,6 +18,7 @@ import { Script, console2 as console } from "forge-std/Script.sol";
 /// @notice Deploys the contracts of the upgrade, prints the actions of each DAO proposal and checks the result. It only needs a deployer with gas: nothing changes on the DAO until its proposals are executed.
 /// @dev forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --broadcast --verify (plus the signer flags)
 ///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
+///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "printProposal2(address,address,uint64,address[])" <registry> <checks> <until> "[<member>,...]"
 ///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "printRollback(address,address,address[])" <registry> <checks> "[<member>,...]"
 contract PqaiUpgradeScript is Script {
     struct Deployment {
@@ -30,6 +31,9 @@ contract PqaiUpgradeScript is Script {
     }
 
     bytes32 internal constant PROPOSER = keccak256("PROPOSER_PERMISSION");
+
+    /// @dev What the registry gives to the check of each seat (SEAT_CHECK_GAS there). It leaves out a seat that needs more
+    uint256 internal constant SEAT_CHECK_GAS = 1_500_000;
 
     /// @notice The contracts of the DAO on mainnet. The local tests override it.
     function deployment() public view virtual returns (Deployment memory) {
@@ -75,7 +79,7 @@ contract PqaiUpgradeScript is Script {
         checks_ = new UpgradeChecks();
     }
 
-    /// @notice Switches the registry and puts the minimum duration of the standard proposals in force. In this order. If the DAO changes the settings that it relies on before the execution, it reverts: then deploy and make it again.
+    /// @notice Switches the registry and puts the minimum duration of the standard proposals in force. In this order. If the DAO changes the settings that it relies on before the execution, or takes the permission from the standard multisig, it reverts: then deploy and make it again.
     function proposal1(
         EncryptionRegistryV2 _v2,
         StandardProposalCondition _condition,
@@ -89,19 +93,23 @@ contract PqaiUpgradeScript is Script {
         address _plugin = address(_d.optimisticPlugin);
         address _multisig = address(_d.multisig);
 
-        actions_ = new IDAO.Action[](6);
+        actions_ = new IDAO.Action[](7);
         actions_[0] = _requireSettings(_checks, address(_d.registryV1));
         actions_[1] = _checkAction(
             _checks, abi.encodeCall(UpgradeChecks.requireDuration, (_d.multisig, _condition))
         );
-        actions_[2] = _action(
+        actions_[2] = _checkAction(
+            _checks,
+            abi.encodeCall(UpgradeChecks.requirePermission, (_d.dao, _plugin, _multisig, PROPOSER))
+        );
+        actions_[3] = _action(
             address(_v2), abi.encodeCall(EncryptionRegistryV2.importAccounts, (_d.registryV1))
         );
-        actions_[3] = _useRegistry(address(_v2));
+        actions_[4] = _useRegistry(address(_v2));
         // Granting with a condition reverts while there is a grant without one
-        actions_[4] =
+        actions_[5] =
             _action(address(_d.dao), abi.encodeCall(_d.dao.revoke, (_plugin, _multisig, PROPOSER)));
-        actions_[5] = _action(
+        actions_[6] = _action(
             address(_d.dao),
             abi.encodeCall(_d.dao.grantWithCondition, (_plugin, _multisig, PROPOSER, _condition))
         );
@@ -111,8 +119,11 @@ contract PqaiUpgradeScript is Script {
     /// @dev Review the new key or wallet of each member and agent before: isPqSeat() does not see them.
     /// A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here too. If the same proposal changes these settings, compare them by hand.
     /// The approvals that were given before the execution still count, also the ones of ECDSA keys. Look at the open proposals of both multisigs before executing it.
+    /// It reverts if the DAO has set or ended the requirement since it was made, and if too few seats remain for the approvals that the multisigs need by then.
+    /// The actions of the same proposal that add or remove members go before these.
     function proposal2(
         EncryptionRegistryV2 _v2,
+        UpgradeChecks _checks,
         uint64 _until,
         address[] memory _members
     )
@@ -122,32 +133,69 @@ contract PqaiUpgradeScript is Script {
     {
         _requireDistinct(_members);
         for (uint256 i = 0; i < _members.length; i++) {
-            require(_v2.isPqSeat(_members[i]), "A member is not ready");
-        }
-        if (_until != 0) {
-            require(_members.length >= _seatsNeeded(deployment()), "Too few members");
+            require(isReady(_v2, _members[i]), "A member is not ready");
         }
 
-        actions_ = new IDAO.Action[](1);
-        actions_[0] = _action(
+        actions_ = new IDAO.Action[](_until == 0 ? 2 : 3);
+        actions_[0] = _checkAction(
+            _checks, abi.encodeCall(UpgradeChecks.requirePqRound, (_v2, _v2.pqRound()))
+        );
+        actions_[1] = _action(
             address(_v2), abi.encodeCall(EncryptionRegistryV2.requirePqUntil, (_until, _members))
+        );
+        // It can always be ended
+        if (_until == 0) return actions_;
+
+        Deployment memory _d = deployment();
+        (EncryptionRegistry _current,) = _d.signerList.settings();
+        require(address(_current) == address(_v2), "The SignerList uses another registry");
+        require(_members.length >= _seatsNeeded(_d), "Too few members");
+        // The registry looks at the date when the proposal is executed, today or after the longest wait
+        require(_until > block.timestamp + longestWait(), "The date is too early");
+        require(
+            _until <= block.timestamp + _v2.MAX_REQUIREMENT_PERIOD(), "The date is too far away"
+        );
+        // It cannot pass before the previous action, so nothing calls it here. The address is the one of the first check
+        actions_[2] = _action(
+            address(_checks),
+            abi.encodeCall(
+                UpgradeChecks.requireSeats, (_v2, _members, _d.multisig, _d.emergencyMultisig)
+            )
         );
     }
 
-    /// @notice forge script ... --sig "printProposal2(address,uint64,address[])" <registry> <until> "[<member>,...]"
+    /// @notice How long it takes to execute a standard proposal, if the approvals come at the last moment and the L2 takes part in the veto. A requirement that ends before could not be renewed on the standard path either.
+    function longestWait() public view returns (uint256) {
+        Deployment memory _d = deployment();
+        (,, uint32 _duration,, uint32 _expiration) = _d.multisig.multisigSettings();
+        (,, uint32 _exitWindow,, uint32 _l2GracePeriod,) = _d.optimisticPlugin.governanceSettings();
+        return uint256(_expiration) + _duration + _exitWindow + _l2GracePeriod;
+    }
+
+    /// @notice Whether the registry would approve the seat, with the gas that it gives to the check
+    function isReady(EncryptionRegistryV2 _v2, address _member) public view returns (bool) {
+        try _v2.isPqSeat{ gas: SEAT_CHECK_GAS }(_member) returns (bool _ready) {
+            return _ready;
+        } catch {
+            return false;
+        }
+    }
+
     function printProposal2(
         EncryptionRegistryV2 _v2,
+        UpgradeChecks _checks,
         uint64 _until,
         address[] memory _members
     )
         external
         view
     {
-        _print("Proposal 2", proposal2(_v2, _until, _members));
+        _print("Proposal 2", proposal2(_v2, _checks, _until, _members));
         // Everybody can vote after the end
         if (_until == 0) return;
         console.log("Approvals that were given before the execution still count.");
         console.log("Settle the open proposals of both multisigs before.");
+        console.log("Run this again right before the execution, and compare the warnings.");
 
         SignerList _signerList = deployment().signerList;
         for (uint256 i = 0; i < _members.length; i++) {
@@ -197,7 +245,7 @@ contract PqaiUpgradeScript is Script {
         }
     }
 
-    /// @notice Goes back to the first registry, with the data that it holds by then. It also ends the requirement, which would otherwise be in force again if the DAO returned to this registry.
+    /// @notice Goes back to the first registry, with the data that it holds by then. It also ends the requirement, which would otherwise be in force again if the DAO returned to this registry. Like proposal 2, it reverts if the DAO has set or ended the requirement since it was made.
     /// @dev Use printRollback(), which tells for whom the first registry has other data.
     function rollback(
         EncryptionRegistryV2 _v2,
@@ -207,14 +255,17 @@ contract PqaiUpgradeScript is Script {
         view
         returns (IDAO.Action[] memory actions_)
     {
-        actions_ = new IDAO.Action[](3);
+        IDAO.Action[] memory _end = proposal2(_v2, _checks, 0, new address[](0));
+        actions_ = new IDAO.Action[](4);
         actions_[0] = _requireSettings(_checks, address(_v2));
-        actions_[1] = proposal2(_v2, 0, new address[](0))[0];
-        actions_[2] = _useRegistry(address(deployment().registryV1));
+        actions_[1] = _end[0];
+        actions_[2] = _end[1];
+        actions_[3] = _useRegistry(address(deployment().registryV1));
     }
 
     /// @notice Prints the rollback, and a warning for each member that has changed something since the switch: the first registry does not know it. An agent that was replaced, perhaps because its key leaked, would vote again.
     /// @dev Make it when it is needed and not before. The members can correct their data on the first registry while the second one is in use, and then there is no warning about them. The first registry rejects agents with code: a member with such an agent has to remove the old one there, and votes itself after the rollback.
+    /// The warnings are only true when they are printed, and nothing on chain repeats them: if a member that changes its agent stopped the rollback, any member could prevent it. So run this again right before the execution, and prefer the emergency path. On the standard path it waits for weeks, and then anyone can execute it.
     /// No warning does not mean that nothing is left if a member has left and come back since the switch. The first registry on mainnet is older than the rules for that, and this only sees what it has for each member today. In that case, deploy a new registry instead.
     /// @param _members Every member. See check()
     function printRollback(
@@ -230,6 +281,9 @@ contract PqaiUpgradeScript is Script {
             "Only for a council whose members have not left and come back since the switch."
         );
         console.log("Otherwise deploy a new registry: the warnings below do not cover that case.");
+        console.log("They are only true now. Run this again right before the execution.");
+        console.log("Prefer the emergency path: anyone can execute a standard proposal.");
+        console.log("Until then, whoever changes its agent does it on the first registry too.");
 
         EncryptionRegistry _v1 = deployment().registryV1;
         (address[] memory _voters, address[] memory _keys) = differences(_v2, _members);
@@ -356,9 +410,13 @@ contract PqaiUpgradeScript is Script {
         }
 
         for (uint256 i = 0; i < _members.length; i++) {
+            // Before the rest, because what has been read before costs less gas
+            bool _ready = isReady(_v2, _members[i]);
             _printSeat(_v2, _members[i]);
-            if (_v2.isPqSeat(_members[i])) {
+            if (_ready) {
                 ready_++;
+            } else if (_v2.isPqSeat(_members[i])) {
+                console.log("  WARNING: the registry has too little gas to check its Safes");
             } else if (_required && _v2.canVote(_members[i])) {
                 console.log("  WARNING: approved, and ECDSA controls it again");
             }

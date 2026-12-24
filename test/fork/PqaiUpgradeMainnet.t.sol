@@ -180,7 +180,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         // Too early: the script does not make the proposal, and the action reverts
         PqaiUpgradeScript script = new PqaiUpgradeScript();
         vm.expectRevert("A member is not ready");
-        script.proposal2(v2, until, members);
+        script.proposal2(v2, checks, until, members);
         uint256 id = _approveEmergency(actions);
         vm.expectRevert();
         emergencyMultisig.execute(id, "ipfs://", actions);
@@ -190,8 +190,11 @@ contract PqaiUpgradeMainnetForkTest is Test {
             if (members[i] != voters[i]) _migrateSafe(members[i]);
             assertTrue(v2.isPqSeat(members[i]));
         }
-        assertEq(abi.encode(script.proposal2(v2, until, members)), abi.encode(actions));
-        emergencyMultisig.execute(id, "ipfs://", actions);
+        actions = script.proposal2(v2, checks, until, members);
+        assertEq(actions.length, 3);
+        script.printProposal2(v2, checks, until, members);
+        vm.roll(block.number + 1);
+        _passEmergency(actions);
         assertEq(v2.pqRequiredUntil(), until);
         assertTrue(v2.isPqRequired());
         script.check(v2, condition, members);
@@ -208,10 +211,56 @@ contract PqaiUpgradeMainnetForkTest is Test {
         assertTrue(multisig.canApprove(open, voters[1]));
 
         // The DAO can end it, with the seats that are left
-        actions = new PqaiUpgradeScript().proposal2(v2, 0, new address[](0));
+        actions = new PqaiUpgradeScript().proposal2(v2, checks, 0, new address[](0));
         (voters[0], voters[4]) = (voters[4], voters[0]);
         _passEmergency(actions);
         assertTrue(multisig.canApprove(open, voters[4]));
+    }
+
+    /// @notice What the live DAO decides while a proposal waits is not undone when someone executes it later.
+    function test_AProposalThatIsOutOfDateDoesNotPass() public {
+        PqaiUpgradeScript script = new PqaiUpgradeScript();
+        assertEq(script.longestWait(), 14 days + 10 days + 7 days + 2 days);
+        uint256 pid = _passStandard(_proposal1());
+        uint256 snap = vmState.snapshotState();
+        vm.prank(address(dao));
+        dao.revoke(address(optimistic), address(multisig), PROPOSER);
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 2));
+        optimistic.execute(pid);
+        assertFalse(dao.hasPermission(address(optimistic), address(multisig), PROPOSER, ""));
+        vmState.revertToState(snap);
+        optimistic.execute(pid);
+        vm.roll(block.number + 1);
+
+        for (uint256 i; i < members.length; i++) {
+            _migrate(voters[i]);
+            if (members[i] != voters[i]) _migrateSafe(members[i]);
+        }
+        uint64 until = uint64(block.timestamp + 180 days);
+        uint256 older = _passStandard(script.proposal2(v2, checks, until, members));
+        address left = members[4];
+        members.pop();
+        IDAO.Action[] memory four = script.proposal2(v2, checks, until, members);
+        snap = vmState.snapshotState();
+        // A newer list with the same date
+        _passEmergency(four);
+        assertFalse(v2.canVote(left));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 0));
+        optimistic.execute(older);
+        assertFalse(v2.canVote(left));
+        vmState.revertToState(snap);
+
+        // Four seats, and then the emergency path needs five approvals
+        uint256 id = _approveEmergency(four);
+        (,,, uint32 expiration) = emergencyMultisig.multisigSettings();
+        vm.prank(address(dao));
+        emergencyMultisig.updateMultisigSettings(
+            EmergencyMultisig.MultisigSettings(true, 5, signerList, expiration)
+        );
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 2));
+        emergencyMultisig.execute(id, "ipfs://", four);
+        optimistic.execute(older);
+        assertTrue(v2.isPqRequired(), "With the fifth seat it is enough");
     }
 
     /// @notice Owners that have retired the ECDSA key confirm with approveHash(). Each live Safe appoints a delegate that has code.
@@ -275,7 +324,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         }
         PqaiUpgradeScript script = new PqaiUpgradeScript();
         uint64 until = uint64(block.timestamp + 180 days);
-        _passEmergency(script.proposal2(v2, until, members));
+        _passEmergency(script.proposal2(v2, checks, until, members));
         vm.roll(block.number + 1);
 
         // Two new members, which are post-quantum accounts, take the place of two others
@@ -382,7 +431,8 @@ contract PqaiUpgradeMainnetForkTest is Test {
             if (members[i] != voters[i]) _migrateSafe(members[i]);
         }
         _passEmergency(
-            new PqaiUpgradeScript().proposal2(v2, uint64(block.timestamp + 180 days), members)
+            new PqaiUpgradeScript()
+                .proposal2(v2, checks, uint64(block.timestamp + 180 days), members)
         );
         uint256[5] memory required = _measureVotes(id);
         for (uint256 i; i < members.length; i++) {
