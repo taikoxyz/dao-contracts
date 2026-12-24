@@ -8,7 +8,7 @@ import { Address } from "@openzeppelin/contracts/utils/Address.sol";
 import { ERC165 } from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/// @dev The registry that the DAO uses on mainnet (0x2eFDb93a3B87b930E553d504db67Ee41c69C42d1), as it was deployed. The one in src/ has been corrected since. The upgrade starts from this one, so do not correct it here: test/fork compares it with the live code.
+/// @dev The registry that the DAO uses on mainnet (0x2eFDb93a3B87b930E553d504db67Ee41c69C42d1), as it was deployed. The one in src/ has been corrected since. The second version replaces this one on a live DAO, so do not correct it here.
 /// @title EncryptionRegistry - Release 1, Build 1
 /// @author Aragon Association - 2024
 /// @notice A smart contract where accounts can register their libsodium public key for encryption purposes, as well as appointing an EOA
