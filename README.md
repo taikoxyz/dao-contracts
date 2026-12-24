@@ -140,21 +140,51 @@ Refer to the [UI repository](https://github.com/aragon/taiko-ui?tab=readme-ov-fi
 - `requirePqUntil()` lets the DAO accept only the votes of the post-quantum seats that it names, for 365 days at most. It is off until a proposal turns it on, and it fails if fewer than `minSignerListLength` of the named seats are ready. It is suspended while fewer than that remain listed. `minSignerListLength` must not be below the approvals that the multisigs need.
 - A signer that is added back registers again, also if nobody has called `removeUnused()` in between. The exception is a signer that is removed and added in the same block: to give it a new start, call `removeUnused()` between `removeSigners()` and `addSigners()`.
 
-A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold, and no module may be enabled, because a module acts for the Safe without its owners. Safes older than 1.1.1 do not count, as they cannot be asked for their modules. **The answer about a Safe only holds once EIP-8151 is active.** Until then, `ecrecover` still accepts the retired key of an owner, and that key can sign for the Safe. A fork may activate EIP-7851 or EIP-8141 without EIP-8151, so do not call `requirePqUntil()` before all of them are live. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners or a module keeps its vote until the DAO acts.
+A seat is post-quantum when an ECDSA key controls neither the member nor its agent. For a Safe, the owners that ECDSA controls must be fewer than its threshold, and no module may be enabled, because a module acts for the Safe without its owners. Safes older than 1.1.1 do not count, as they cannot be asked for their modules. **The answer about a Safe only holds once EIP-8151 is active.** Until then, `ecrecover` still accepts the retired key of an owner, and that key can sign for the Safe. A fork may activate EIP-7851 or EIP-8141 without EIP-8151, so do not call `requirePqUntil()` before all of them are live. The chain shows that an account retired its first ECDSA key, and not what replaced it: the new key can be an ECDSA one too, or the account can delegate to a wallet that accepts them. The signers of contracts other than Safes are not known either. So people have to review the new key or wallet of each member and agent before the DAO names their seat. The DAO's approval is not repeated on each vote, so an approved Safe that adds ECDSA owners or a module keeps its vote until the DAO acts. `check()` (below) warns about it.
 
-The switch and the settings that come with it are DAO proposals. A standard proposal is executed weeks after it is made. Once it has waited, anyone can execute it, and it never expires. If the DAO has decided something else in the meantime, the proposal must not undo it. So these proposals should also call [UpgradeChecks](./src/UpgradeChecks.sol), which reverts in these cases:
+[PqaiUpgrade.s.sol](./script/PqaiUpgrade.s.sol) deploys the registry and prints the actions of the proposals:
+
+```sh
+# Deploy, and print proposal 1
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --broadcast --verify
+
+# After proposal 1 has been executed: check it and print the state of each seat. Name every member, also the ones that have not registered
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
+
+# When the seats have migrated: print the proposal that requires post-quantum seats until the given date (a timestamp)
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printProposal2(address,address,uint64,address[])" <registry> <checks> <until> "[<member>,...]"
+
+# Only if the DAO wants to go back: print the rollback, and what the first registry does not know
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printRollback(address,address,address[])" <registry> <checks> "[<member>,...]"
+```
+
+Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, except the ones that the script counts as "Members that have to register again", and open proposals keep their approvals.
+
+The switch and the settings that come with it are DAO proposals. A standard proposal is executed weeks after it is made. Once it has waited, anyone can execute it, and it never expires. If the DAO has decided something else in the meantime, the proposal must not undo it. So these proposals also call [UpgradeChecks](./src/UpgradeChecks.sol), which reverts in these cases:
 
 - `requireSignerListSettings()`: the settings of the Signer List have changed. `SignerList.updateSettings()` sets the registry and `minSignerListLength` together.
 - `requireDuration()`: the duration of the standard proposals has changed. A `StandardProposalCondition` has a fixed one, and with another one the standard multisig could be unable to create proposals.
-- `requirePermission()`: an account no longer holds a permission, or only under a condition. For a proposal that revokes the permission and grants it again with a condition.
+- `requirePermission()`: an account no longer holds a permission, or only under a condition. For a proposal that revokes the permission and grants it again with a condition. It asks the DAO with empty call data, so it only notices a condition that rejects this. `StandardProposalCondition` does. Make sure of it before you use the check with another condition.
 - `requirePqRound()`: the DAO has called `requirePqUntil()` again. It compares `pqRound()` and not the date, because a new list may keep the date. This is also how the DAO can cancel a proposal that is pending.
 - `requireSeats()`, which goes after `requirePqUntil()`: fewer members can vote than the approvals that one of the multisigs needs by then.
 
-If that happens, make the proposal again. The DAO does not notice a call to an address without code, so make sure that `UpgradeChecks` is deployed at the address that the proposal calls.
+The proposals of the script include these calls: the first three are in proposal 1, `requirePqRound()` is in proposal 2 and in the rollback, which also has the first one, and `requireSeats()` is in proposal 2. If one of them reverts, run the script again. The script makes these calls itself before it prints a proposal, except the last one, because the DAO would not notice a wrong address without code. Keep the address of `UpgradeChecks`, since the later proposals use the same one.
+
+The first registry keeps the agents and keys from before the switch. After a rollback, an agent that a member has replaced since then would vote for it again, also if it was replaced because its key leaked. `printRollback()` warns about each member with another voter or another key. Members can correct their entry on the first registry while the second one is still in use, so do that and run it again before proposing the rollback.
+
+The warnings are only true when they are printed. If a member replaces its agent while the rollback is pending, the old agent would vote again afterwards. Nothing on chain prevents it, because then any member could stop the rollback by changing its agent. So:
+
+- Prefer the emergency path, where a rollback takes hours and not weeks.
+- Run `printRollback()` again right before the execution.
+- While a rollback is pending, a member that replaces its agent does it on both registries.
+
+The first registry rejects agents with code: a member that has one removes the old agent there (`appointAgent()` with its own address), and votes itself after the rollback. The first registry on mainnet is older than the rules for a clean-up above. If members have left and come back since the switch, deploy a new registry instead of going back to it: `printRollback()` does not notice what the first one still has from before, and is silent once these members have corrected their entries. If the DAO rolls back and wants the second version again later, deploy a new one too, because the old one has missed the changes in between.
+
+`printProposal2()` refuses a date that the registry could reject when the proposal is executed: the requirement has to last longer than the longest wait of a standard proposal (33 days with the settings on mainnet), and 365 days at most from today. If the same proposal adds or removes members, those actions go before the ones that it prints. If the members change while it is pending, cancel it (see above) and make it again with the new list, because a member that is not named cannot vote.
 
 Before executing a proposal that calls `requirePqUntil()`, settle the proposals that are open on both multisigs. The approvals that they have still count, also the ones of ECDSA keys. The DAO names a seat for the whole period: a named member that is removed and added back can vote again without being named again, unless the DAO calls `requirePqUntil()` with a new list.
 
-The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851, EIP-8141 and EIP-8151 before deploying.
+The rule that tells which accounts have retired their ECDSA key cannot be changed after the deployment. Compare it with the final text of EIP-7851, EIP-8141 and EIP-8151 before deploying. `test/devnet/probe.sh <rpc>` shows how the clients of a network with the fork present such an account.
 
 ### Delegation Wall
 
@@ -465,6 +495,8 @@ The CI runs the whole test suite on every push, pull request and merge queue ent
 On pull requests it also runs `forge fmt` and commits the result to the branch, with the same settings and Foundry version as taiko-mono. It pushes as a GitHub App that is installed on this repository only, with read and write access to the contents. The app's client ID is in the `CI_APP_CLIENT_ID` variable and its private key in the `CI_APP_PRIVATE_KEY` secret. Without them (always the case on forks), the job fails on unformatted code and `forge fmt` has to be run by hand.
 
 See the [test tree](./TEST_TREE.md) file for a visual representation of the implemented tests.
+
+`make test` runs everything that needs no network. `make test-fork` runs the [registry upgrade](#encryption-registry-v2) on a fork of mainnet, with the live contracts, settings and people.
 
 Tests can be described using yaml files. They will be automatically transformed into solidity test files with [bulloak](https://github.com/alexfertel/bulloak).
 
