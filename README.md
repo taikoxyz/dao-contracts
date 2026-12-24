@@ -164,7 +164,7 @@ The switch and the settings that come with it are DAO proposals. A standard prop
 
 - `requireSignerListSettings()`: the settings of the Signer List have changed. `SignerList.updateSettings()` sets the registry and `minSignerListLength` together.
 - `requireDuration()`: the duration of the standard proposals has changed. A `StandardProposalCondition` has a fixed one, and with another one the standard multisig could be unable to create proposals.
-- `requirePermission()`: an account no longer holds a permission, or only under a condition. For a proposal that revokes the permission and grants it again with a condition.
+- `requirePermission()`: an account no longer holds a permission, or only under a condition. For a proposal that revokes the permission and grants it again with a condition. It asks the DAO with empty call data, so it only notices a condition that rejects this. `StandardProposalCondition` does. Make sure of it before you use the check with another condition.
 - `requirePqRound()`: the DAO has called `requirePqUntil()` again. It compares `pqRound()` and not the date, because a new list may keep the date. This is also how the DAO can cancel a proposal that is pending.
 - `requireSeats()`, which goes after `requirePqUntil()`: fewer members can vote than the approvals that one of the multisigs needs by then.
 
