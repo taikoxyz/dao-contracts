@@ -147,6 +147,39 @@ contract CouncilSeatsTest is AragonTest {
         assertFalse(multisig.hasApproved(id, david));
     }
 
+    /// @dev It has the effect of a clean-up for the signer that left, without one
+    function test_TheAgentThatAnotherOneAppointsNoLongerVotesForTheSignerThatLeft() public {
+        (uint256 id, uint256 emergencyId) = _createProposals(alice);
+        _removeSigner(david);
+        assertTrue(multisig.canApprove(id, agent), "It still votes for david");
+        assertTrue(emergencyMultisig.canApprove(emergencyId, agent), "It still votes for david");
+        _assertCannotApprove(id, emergencyId, david);
+
+        // On the proposals from before, the agent now votes for bob, and david for himself
+        vm.prank(bob);
+        registry.appointAgent(agent);
+        _assertVoter(id, emergencyId, bob, agent);
+        _assertCannotApprove(id, emergencyId, bob);
+        vm.startPrank(agent);
+        multisig.approve(id, false);
+        emergencyMultisig.approve(emergencyId);
+        vm.stopPrank();
+        assertTrue(multisig.hasApproved(id, bob));
+        assertFalse(multisig.hasApproved(id, david));
+        assertFalse(emergencyMultisig.hasApproved(emergencyId, david));
+        assertTrue(multisig.canApprove(id, david));
+        assertTrue(emergencyMultisig.canApprove(emergencyId, david));
+
+        // david comes back with nothing registered
+        _addSigner(david);
+        (address itsAgent, bytes32 publicKey) = registry.accounts(david);
+        assertEq(itsAgent, address(0));
+        assertEq(publicKey, bytes32(0));
+        (id, emergencyId) = _createProposals(alice);
+        _assertVoter(id, emergencyId, david, david);
+        _assertVoter(id, emergencyId, bob, agent);
+    }
+
     function test_ProposalsFromBeforeASignerLeftKeepTheirVotes() public {
         // The agent approves for david, and david leaves
         (uint256 id, uint256 emergencyId) = _createProposals(alice);

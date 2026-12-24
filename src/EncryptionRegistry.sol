@@ -108,7 +108,7 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
 
     /// @notice Removes the addresses on accountList which are not a signer on the SignerList, along with their appointed agent and their public key. Unappoints the agents that have become signers.
     /// @dev SignerList.addSigners() calls it after adding the signers, which is the only way for an appointed agent to become a signer. Anyone can call it.
-    /// @dev SignerList.removeSigners() does not call it: an account that is removed and added back with no call in between keeps its agent and its public key.
+    /// @dev SignerList.removeSigners() does not call it: an account that is removed and added back with no call in between keeps its agent and its public key, unless another signer has appointed that agent. See appointAgent().
     function removeUnused() external {
         for (uint256 i = 0; i < accountList.length;) {
             address _account = accountList[i];
@@ -122,9 +122,7 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
 
             // A signer only votes for itself: nobody could vote for the account that appointed it
             address _agent = accounts[_account].appointedAgent;
-            if (_agent != address(0) && addresslist.isListed(_agent)) {
-                _setAgent(_account, address(0));
-            }
+            if (_agent != address(0) && addresslist.isListed(_agent)) _forget(_account);
             unchecked {
                 i++;
             }
@@ -173,7 +171,7 @@ contract EncryptionRegistry is IEncryptionRegistry, ERC165 {
         emit AgentAppointed(_account, _newAgent);
     }
 
-    /// @dev Leaves no trace of an account that is no longer listed: its agent becomes free and its public key is gone. If it is listed again, it registers again.
+    /// @dev Clears the agent and the public key of an account, and emits an event for each of them that it had. The account registers again if it is a signer, or when it becomes one.
     function _forget(address _account) internal {
         RegisteredAccount memory _registered = accounts[_account];
         if (_registered.appointedAgent != address(0)) {

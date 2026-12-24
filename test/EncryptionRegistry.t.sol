@@ -14,6 +14,7 @@ import { DaoBuilder } from "./helpers/DaoBuilder.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { Addresslist } from "@aragon/osx/plugins/utils/Addresslist.sol";
 import { Address } from "@openzeppelin/contracts/utils/Address.sol";
+import { Vm } from "forge-std/Vm.sol";
 
 contract EncryptionRegistryTest is AragonTest {
     EncryptionRegistry registry;
@@ -24,6 +25,10 @@ contract EncryptionRegistryTest is AragonTest {
     // Events/errors to be tested here (duplicate)
     event PublicKeySet(address member, bytes32 publicKey);
     event AgentAppointed(address member, address appointedAgent);
+
+    /// @dev What someone who follows the events knows about each account
+    mapping(address => address) eventAgent;
+    mapping(address => bytes32) eventKey;
 
     function setUp() public {
         builder = new DaoBuilder();
@@ -1250,6 +1255,8 @@ contract EncryptionRegistryTest is AragonTest {
         // A signer only votes for itself, so the appointment ends
         vm.expectEmit(true, true, true, true, address(registry));
         emit AgentAppointed(david, address(0));
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit PublicKeySet(david, bytes32(0));
         vm.prank(alice);
         signerList.addSigners(_one(AGENT_1));
 
@@ -1299,6 +1306,8 @@ contract EncryptionRegistryTest is AragonTest {
         // Anyone can
         vm.expectEmit(true, true, true, true, address(other));
         emit AgentAppointed(david, address(0));
+        vm.expectEmit(true, true, true, true, address(other));
+        emit PublicKeySet(david, bytes32(0));
         vm.prank(address(0x9999));
         other.removeUnused();
 
@@ -1310,6 +1319,59 @@ contract EncryptionRegistryTest is AragonTest {
         // The agents that are not signers stay
         assertEq(other.appointerOf(AGENT_2), bob);
         assertEq(other.getRegisteredAccounts().length, 2);
+    }
+
+    /// @dev Whoever follows the events has to end up with what the registry returns, whatever the reason of the clean-up
+    function test_TheEventsOfACleanUpMatchWhatItLeaves() public {
+        SignerList signerList = _newCouncil();
+
+        // One agent becomes a signer, one signer with an agent leaves, and carol has an agent and no public key
+        vm.prank(david);
+        registry.appointAgent(AGENT_1);
+        vm.prank(AGENT_1);
+        registry.setPublicKey(david, bytes32(uint256(4)));
+        vm.prank(bob);
+        registry.appointAgent(AGENT_2);
+        vm.prank(AGENT_2);
+        registry.setPublicKey(bob, bytes32(uint256(2)));
+        vm.prank(carol);
+        registry.appointAgent(address(0x7777));
+        vm.prank(alice);
+        registry.setOwnPublicKey(bytes32(uint256(1)));
+        address[] memory added = new address[](2);
+        (added[0], added[1]) = (AGENT_1, address(0x7777));
+
+        for (uint256 i; i < 4; i++) {
+            address who = [alice, bob, carol, david][i];
+            (eventAgent[who], eventKey[who]) = registry.accounts(who);
+        }
+        vm.startPrank(alice);
+        signerList.removeSigners(_one(bob));
+        vm.recordLogs();
+        signerList.addSigners(added);
+        vm.stopPrank();
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 count;
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter != address(registry)) continue;
+            count++;
+            (address who, bytes32 value) = abi.decode(logs[i].data, (address, bytes32));
+            if (logs[i].topics[0] == keccak256("PublicKeySet(address,bytes32)")) {
+                eventKey[who] = value;
+            } else {
+                assertEq(logs[i].topics[0], keccak256("AgentAppointed(address,address)"));
+                eventAgent[who] = address(uint160(uint256(value)));
+            }
+        }
+        assertEq(count, 5, "Two for david, two for bob, and one for carol, who had no key");
+        for (uint256 i; i < 4; i++) {
+            address who = [alice, bob, carol, david][i];
+            (address agent, bytes32 publicKey) = registry.accounts(who);
+            assertEq(agent, eventAgent[who]);
+            assertEq(publicKey, eventKey[who]);
+            assertEq(publicKey, who == alice ? bytes32(uint256(1)) : bytes32(0));
+        }
     }
 
     function test_ShouldRegisterEachAccountOnce() public {
