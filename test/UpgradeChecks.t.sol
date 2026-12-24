@@ -8,6 +8,8 @@ import { SignerList } from "../src/SignerList.sol";
 import { UpgradeChecks } from "../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
 import { PqCouncilTest } from "./base/PqCouncilTest.sol";
+import { DAO } from "@aragon/osx/core/dao/DAO.sol";
+import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
 
 contract UpgradeChecksTest is PqCouncilTest {
     UpgradeChecks checks;
@@ -177,5 +179,101 @@ contract UpgradeChecksTest is PqCouncilTest {
         council[2] = agent;
         vm.expectRevert(abi.encodeWithSelector(UpgradeChecks.NotEnoughSeats.selector, 4, 3));
         checks.requireSeats(v2, council, multisig, emergencyMultisig);
+    }
+
+    // In a proposal of the DAO that waits while something changes
+
+    /// @dev Without the check, the older list gives the vote back to a seat that the DAO has left out
+    function test_AnOlderProposalDoesNotReplaceANewerList() public {
+        _switch();
+        _migrateCouncil();
+        _require(180 days);
+        uint64 until = v2.pqRequiredUntil();
+        IDAO.Action[] memory plain = new IDAO.Action[](1);
+        plain[0] = IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, council)));
+        IDAO.Action[] memory actions = new IDAO.Action[](2);
+        actions[0] = IDAO.Action(
+            address(checks), 0, abi.encodeCall(checks.requirePqRound, (v2, v2.pqRound()))
+        );
+        actions[1] = plain[0];
+        uint256 id = _approveStandard(actions);
+        uint256 plainId = _approveStandard(plain);
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+
+        // The same date, without Erin
+        council.pop();
+        vm.prank(address(dao));
+        v2.requirePqUntil(until, council);
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 0));
+        optimisticPlugin.execute(id);
+        assertFalse(v2.canVote(erin));
+        optimisticPlugin.execute(plainId);
+        assertTrue(v2.canVote(erin));
+
+        vmState.revertToState(snap);
+        optimisticPlugin.execute(id);
+        assertTrue(v2.isPqRequired());
+    }
+
+    /// @dev The registry accepts four seats, and the emergency path needs five approvals by then
+    function test_AProposalDoesNotLeaveTooFewSeats() public {
+        _switch();
+        _migrateCouncil();
+        council.pop();
+        uint64 until = uint64(block.timestamp + 180 days);
+        IDAO.Action[] memory actions = new IDAO.Action[](2);
+        actions[0] =
+            IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, council)));
+        actions[1] = IDAO.Action(
+            address(checks),
+            0,
+            abi.encodeCall(checks.requireSeats, (v2, council, multisig, emergencyMultisig))
+        );
+        vm.roll(block.number + 1);
+        uint256 id = _approveEmergency(actions);
+        uint256 snap = vmState.snapshotState();
+        vm.prank(address(dao));
+        emergencyMultisig.updateMultisigSettings(
+            EmergencyMultisig.MultisigSettings(true, 5, signerList, 10 days)
+        );
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        emergencyMultisig.execute(id, "ipfs://", actions);
+        assertEq(v2.pqRequiredUntil(), 0);
+        assertTrue(v2.canVote(erin));
+
+        vmState.revertToState(snap);
+        emergencyMultisig.execute(id, "ipfs://", actions);
+        assertTrue(v2.isPqRequired());
+    }
+
+    function test_AProposalDoesNotGrantARevokedPermission() public {
+        bytes32 id = optimisticPlugin.PROPOSER_PERMISSION_ID();
+        (address plugin, address who) = (address(optimisticPlugin), address(multisig));
+        StandardProposalCondition condition = new StandardProposalCondition(DURATION);
+        IDAO.Action[] memory actions = new IDAO.Action[](3);
+        actions[0] = IDAO.Action(
+            address(checks), 0, abi.encodeCall(checks.requirePermission, (dao, plugin, who, id))
+        );
+        actions[1] = IDAO.Action(address(dao), 0, abi.encodeCall(dao.revoke, (plugin, who, id)));
+        actions[2] = IDAO.Action(
+            address(dao), 0, abi.encodeCall(dao.grantWithCondition, (plugin, who, id, condition))
+        );
+        uint256 pid = _approveStandard(actions);
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+        vm.prank(address(dao));
+        dao.revoke(plugin, who, id);
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 0));
+        optimisticPlugin.execute(pid);
+        bytes memory call = abi.encodeCall(
+            optimisticPlugin.createProposal, ("", new IDAO.Action[](0), 0, uint64(DURATION))
+        );
+        assertFalse(dao.hasPermission(plugin, who, id, call));
+
+        vmState.revertToState(snap);
+        optimisticPlugin.execute(pid);
+        assertTrue(dao.hasPermission(plugin, who, id, call));
+        _expectNoPermission(plugin, who, id);
     }
 }

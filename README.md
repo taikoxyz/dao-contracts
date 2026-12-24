@@ -160,14 +160,15 @@ forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printRollback(
 
 Proposal 1 imports the agents and keys of the listed members, switches the registry, and grants `PROPOSER_PERMISSION` on the Optimistic Token Voting plugin to the standard multisig under the `StandardProposalCondition`, which was granted without it. Members do not need to do anything, except the ones that the script counts as "Members that have to register again", and open proposals keep their approvals.
 
-A standard proposal is executed weeks after it is made. Once it has waited, anyone can execute it, and it never expires. If the DAO has decided something else in the meantime, the proposal must not undo it. So the proposals also call [UpgradeChecks](./src/UpgradeChecks.sol), which reverts in these cases:
+The switch and the settings that come with it are DAO proposals. A standard proposal is executed weeks after it is made. Once it has waited, anyone can execute it, and it never expires. If the DAO has decided something else in the meantime, the proposal must not undo it. So these proposals also call [UpgradeChecks](./src/UpgradeChecks.sol), which reverts in these cases:
 
-- Proposal 1 and the rollback: the settings of the Signer List have changed. `SignerList.updateSettings()` sets the registry and `minSignerListLength` together.
-- Proposal 1: the duration of the standard proposals has changed, which the condition has to match, or the standard multisig no longer holds `PROPOSER_PERMISSION` without a condition.
-- Proposal 2 and the rollback: the DAO has called `requirePqUntil()` again. This is also how the DAO can cancel one that is pending.
-- Proposal 2, at its end: fewer members can vote than the approvals that one of the multisigs needs by then.
+- `requireSignerListSettings()`: the settings of the Signer List have changed. `SignerList.updateSettings()` sets the registry and `minSignerListLength` together.
+- `requireDuration()`: the duration of the standard proposals has changed. A `StandardProposalCondition` has a fixed one, and with another one the standard multisig could be unable to create proposals.
+- `requirePermission()`: an account no longer holds a permission, or only under a condition. For a proposal that revokes the permission and grants it again with a condition.
+- `requirePqRound()`: the DAO has called `requirePqUntil()` again. It compares `pqRound()` and not the date, because a new list may keep the date. This is also how the DAO can cancel a proposal that is pending.
+- `requireSeats()`, which goes after `requirePqUntil()`: fewer members can vote than the approvals that one of the multisigs needs by then.
 
-If that happens, run the script again. The script makes these calls itself before it prints a proposal, except the last one, because the DAO would not notice a wrong address without code. Keep the address of `UpgradeChecks`, since the later proposals use the same one.
+The proposals of the script include these calls: the first three are in proposal 1, `requirePqRound()` is in proposal 2 and in the rollback, which also has the first one, and `requireSeats()` is in proposal 2. If one of them reverts, run the script again. The script makes these calls itself before it prints a proposal, except the last one, because the DAO would not notice a wrong address without code. Keep the address of `UpgradeChecks`, since the later proposals use the same one.
 
 The first registry keeps the agents and keys from before the switch. After a rollback, an agent that a member has replaced since then would vote for it again, also if it was replaced because its key leaked. `printRollback()` warns about each member with another voter or another key. Members can correct their entry on the first registry while the second one is still in use, so do that and run it again before proposing the rollback.
 
