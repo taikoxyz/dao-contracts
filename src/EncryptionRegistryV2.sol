@@ -398,6 +398,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     /// @dev The rule of EIP-8151: the ECDSA key of an address works while its code is empty or an EIP-7702 delegation (0xef0100 || address). An EOA that retired the key holds 0xef0101 || address (EIP-7851 and EIP-8141).
+    /// Before EIP-8151 is active, ecrecover still accepts the retired key. The owner of a Safe is not post-quantum until then, whatever this returns, because that key can sign for the Safe.
     function _isEcdsaKeyAlive(address _account) internal view returns (bool) {
         uint256 _length = _account.code.length;
         return _length == 0 || (_length == 23 && _isEip7702Delegation(_account.code));
