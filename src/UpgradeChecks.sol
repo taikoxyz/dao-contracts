@@ -80,8 +80,8 @@ contract UpgradeChecks {
         if (_registry.pqRound() != _round) revert PqRequirementChanged();
     }
 
-    /// @notice After EncryptionRegistryV2.requirePqUntil(), in the same proposal. The registry only ensures minSignerListLength seats, and does not know the multisigs. If either of them needed more approvals than there are seats, nothing could correct it until the requirement ends.
-    /// @param _members The ones that the proposal names, without repetitions
+    /// @notice After EncryptionRegistryV2.requirePqUntil(), in the same proposal. The registry only ensures minSignerListLength seats, and does not know the multisigs. If one of them needed more approvals than there are seats, it could not pass anything until the requirement ends. If both did, nothing could correct it.
+    /// @param _members The ones that the proposal names. A repeated one counts once, as in the registry.
     function requireSeats(
         EncryptionRegistryV2 _registry,
         address[] calldata _members,
@@ -94,6 +94,10 @@ contract UpgradeChecks {
         SignerList _signerList = _registry.signerList();
         uint256 _seats;
         for (uint256 i = 0; i < _members.length; i++) {
+            // Skip the ones that are already counted
+            uint256 _first;
+            while (_members[_first] != _members[i]) _first++;
+            if (_first != i) continue;
             if (_signerList.isListed(_members[i]) && _registry.canVote(_members[i])) _seats++;
         }
 

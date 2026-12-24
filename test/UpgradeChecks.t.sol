@@ -113,9 +113,10 @@ contract UpgradeChecksTest is PqCouncilTest {
         checks.requirePqRound(v2, _round);
     }
 
-    /// @dev Counts the named members that are listed, approved and still able to vote, against the higher of both
+    /// @dev Counts the named members that are listed, approved and still able to vote, each of them once, against the higher of both
     function testFuzz_RequiresTheSeats(
         uint256 _named,
+        uint256 _repeated,
         uint256 _approved,
         uint256 _alive,
         uint256 _removed,
@@ -155,7 +156,13 @@ contract UpgradeChecksTest is PqCouncilTest {
                 abi.encodeWithSelector(UpgradeChecks.NotEnoughSeats.selector, needed, seats)
             );
         }
-        checks.requireSeats(v2, _pick(_named), multisig, emergencyMultisig);
+        address[] memory once = _pick(_named);
+        address[] memory again = _pick(_named & _repeated);
+        address[] memory list = new address[](once.length + again.length);
+        for (uint256 i; i < list.length; i++) {
+            list[i] = i < again.length ? again[i] : once[i - again.length];
+        }
+        checks.requireSeats(v2, list, multisig, emergencyMultisig);
     }
 
     /// @dev One member for each of the lowest five bits
@@ -245,6 +252,44 @@ contract UpgradeChecksTest is PqCouncilTest {
         vmState.revertToState(snap);
         emergencyMultisig.execute(id, "ipfs://", actions);
         assertTrue(v2.isPqRequired());
+    }
+
+    /// @dev The registry accepts a list with a repeated member, and approves its seat once
+    function test_ARepeatedMemberDoesNotAddASeat() public {
+        _switch();
+        _migrateCouncil();
+        council[4] = council[3];
+        IDAO.Action[] memory actions = new IDAO.Action[](2);
+        actions[0] = IDAO.Action(
+            address(v2),
+            0,
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 180 days), council))
+        );
+        actions[1] = IDAO.Action(
+            address(checks),
+            0,
+            abi.encodeCall(checks.requireSeats, (v2, council, multisig, emergencyMultisig))
+        );
+        uint256 id = _approveStandard(actions);
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+        vm.startPrank(address(dao));
+        multisig.updateMultisigSettings(
+            Multisig.MultisigSettings(true, 5, DURATION, signerList, 10 days)
+        );
+        emergencyMultisig.updateMultisigSettings(
+            EmergencyMultisig.MultisigSettings(true, 5, signerList, 10 days)
+        );
+        vm.stopPrank();
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        optimisticPlugin.execute(id);
+        assertEq(v2.pqRequiredUntil(), 0);
+
+        // Four seats are enough for the approvals of the day of the proposal
+        vmState.revertToState(snap);
+        optimisticPlugin.execute(id);
+        assertTrue(v2.isPqRequired());
+        assertFalse(v2.canVote(erin));
     }
 
     function test_AProposalDoesNotGrantARevokedPermission() public {
