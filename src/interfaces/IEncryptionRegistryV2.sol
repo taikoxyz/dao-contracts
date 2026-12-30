@@ -72,6 +72,6 @@ interface IEncryptionRegistryV2 is IEncryptionRegistry {
     /// @notice Whether neither the listed account nor its appointed agent are controlled by ECDSA keys. This is what the DAO's approval of a seat checks.
     function isPqSeat(address account) external view returns (bool);
 
-    /// @notice Whether ECDSA keys are enough to act as the given account, as far as this contract can tell. It cannot see which key or wallet replaced the first key of an EOA. A Safe with a module enabled counts as controlled.
+    /// @notice Whether ECDSA keys are enough to act as the given account, as far as this contract can tell. It cannot see which key or wallet replaced the first key of an EOA. A Safe with a module enabled counts as controlled. The fallback handlers of Safes are not checked, and people have to review them.
     function isEcdsaControlled(address account) external view returns (bool);
 }
