@@ -58,6 +58,11 @@ contract ReadySeatsScript is LocalUpgradeScript {
     }
 }
 
+/// @dev UpgradeChecks as it was before requireMembers(), as far as the script calls it
+contract ChecksWithoutMembers {
+    function requirePqRound(EncryptionRegistryV2, uint64) external pure { }
+}
+
 /// @notice Runs the proposals that the script makes, with a DAO like the one on mainnet. See test/fork for the live one.
 contract PqaiUpgradeTest is PqCouncilTest {
     bytes32 constant PROPOSER = keccak256("PROPOSER_PERMISSION");
@@ -936,6 +941,40 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertTrue(v2.isPqRequired());
         assertFalse(v2.canVote(erin));
         assertTrue(v2.canVote(david));
+    }
+
+    /// @dev The first ones were on main before requireMembers(). With them, the proposal would always revert
+    function test_RevertWhen_TheChecksDoNotHaveTheMembers() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        checks = UpgradeChecks(address(new ChecksWithoutMembers()));
+        vm.expectRevert("The checks do not have requireMembers()");
+        _proposal2(30 days);
+        council.pop();
+        vm.expectRevert("The checks do not have requireMembers()");
+        _proposal2(30 days);
+        // The end does not use it
+        script.proposal2(v2, checks, 0, new address[](0), none);
+    }
+
+    /// @dev Like the open proposals of the multisigs, the ones that change the members have to be settled before
+    function test_AMemberThatIsAddedAfterProposal2_CannotVote() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        _migrate(wallet);
+        IDAO.Action[] memory actions = new IDAO.Action[](1);
+        actions[0] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(wallet)))
+        );
+        uint256 id = _approveStandard(actions);
+        _passEmergency(_proposal2(180 days));
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        optimisticPlugin.execute(id);
+        assertTrue(signerList.isListed(wallet));
+        assertFalse(v2.canVote(wallet));
+        council.push(wallet);
+        _passEmergency(_proposal2(180 days));
+        assertTrue(v2.canVote(wallet));
     }
 
     /// @dev The actions that change the members go before the ones of the script

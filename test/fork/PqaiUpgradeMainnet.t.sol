@@ -75,11 +75,15 @@ contract ForkUpgradeScript is PqaiUpgradeScript {
     }
 }
 
-/// @dev SeatReader for a registry that is not deployed yet
+/// @dev SeatReader for a registry that is not deployed yet. This code runs on the node, so it cannot say `new`: newer versions of Foundry replace that with a cheatcode in the tests
 contract NewRegistrySeatReader {
-    constructor(SignerList _signerList, address _member) {
-        bytes memory _seat =
-            abi.encode(SeatLib.read(new EncryptionRegistryV2(_signerList), _member));
+    constructor(bytes memory _registryCode, address _member) {
+        address _v2;
+        assembly {
+            _v2 := create(0, add(_registryCode, 32), mload(_registryCode))
+        }
+        require(_v2 != address(0), "No registry");
+        bytes memory _seat = abi.encode(SeatLib.read(EncryptionRegistryV2(_v2), _member));
         assembly {
             return(add(_seat, 32), mload(_seat))
         }
@@ -163,12 +167,14 @@ contract PqaiUpgradeMainnetForkTest is Test {
     /// @notice The node gives the same answer about each seat as the EVM of the test.
     function test_TheNodeReadsTheSeats() public {
         ForkUpgradeScript script = new ForkUpgradeScript();
+        bytes memory registry =
+            abi.encodePacked(type(EncryptionRegistryV2).creationCode, abi.encode(signerList));
         for (uint256 i; i <= members.length; i++) {
             // A contract that is not a Safe stands for an account that has migrated
             address member = i < members.length ? members[i] : address(dao);
             bytes memory answer = script.askNode(
                 abi.encodePacked(
-                    type(NewRegistrySeatReader).creationCode, abi.encode(signerList, member)
+                    type(NewRegistrySeatReader).creationCode, abi.encode(registry, member)
                 )
             );
             assertEq(answer, abi.encode(script.seatOf(v2, member)));

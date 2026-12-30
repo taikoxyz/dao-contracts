@@ -171,11 +171,17 @@ contract PqaiUpgradeScript is Script {
         require(
             _until <= block.timestamp + _v2.MAX_REQUIREMENT_PERIOD(), "The date is too far away"
         );
-        // Nothing calls these two here. The first one does not pass yet if the same proposal changes the members, and the second one does not pass before the requirement. The address is the one of the first check
+        // This one does not pass yet if the same proposal changes the members. With any other error, the checks are older and do not have it
         actions_[1] = _action(
             address(_checks), abi.encodeCall(UpgradeChecks.requireMembers, (_d.signerList, _all))
         );
+        (bool _ok, bytes memory _error) = address(_checks).staticcall(actions_[1].data);
+        require(
+            _ok || bytes4(_error) == UpgradeChecks.MembersChanged.selector,
+            "The checks do not have requireMembers()"
+        );
         actions_[2] = _require;
+        // Nothing calls this one here, because it does not pass before the requirement
         actions_[3] = _action(
             address(_checks),
             abi.encodeCall(
