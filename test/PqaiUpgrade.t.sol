@@ -63,6 +63,19 @@ contract ChecksWithoutMembers {
     function requirePqRound(EncryptionRegistryV2, uint64) external pure { }
 }
 
+/// @dev Its first version got the SignerList and not the registry, with the same selector
+contract ChecksOfAnyList is ChecksWithoutMembers {
+    function requireMembers(
+        SignerList _signerList,
+        address[] calldata _members
+    )
+        external
+        view
+    {
+        if (!_signerList.isListed(_members[0])) revert UpgradeChecks.MembersChanged();
+    }
+}
+
 /// @notice Runs the proposals that the script makes, with a DAO like the one on mainnet. See test/fork for the live one.
 contract PqaiUpgradeTest is PqCouncilTest {
     bytes32 constant PROPOSER = keccak256("PROPOSER_PERMISSION");
@@ -848,7 +861,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertEq(actions[0].to, address(checks));
         assertEq(actions[0].data, abi.encodeCall(checks.requirePqRound, (v2, 0)));
         assertEq(actions[1].to, address(checks));
-        assertEq(actions[1].data, abi.encodeCall(checks.requireMembers, (signerList, council)));
+        assertEq(actions[1].data, abi.encodeCall(checks.requireMembers, (v2, council)));
         assertEq(actions[2].to, address(v2));
         assertEq(
             actions[2].data,
@@ -943,18 +956,20 @@ contract PqaiUpgradeTest is PqCouncilTest {
         assertTrue(v2.canVote(david));
     }
 
-    /// @dev The first ones were on main before requireMembers(). With them, the proposal would always revert
-    function test_RevertWhen_TheChecksDoNotHaveTheMembers() public {
+    /// @dev Both were on main before. With them, the proposal would always revert
+    function test_RevertWhen_TheChecksAreOutOfDate() public {
         _passEmergency(_proposal1());
         _migrateCouncil();
-        checks = UpgradeChecks(address(new ChecksWithoutMembers()));
-        vm.expectRevert("The checks do not have requireMembers()");
-        _proposal2(30 days);
-        council.pop();
-        vm.expectRevert("The checks do not have requireMembers()");
-        _proposal2(30 days);
-        // The end does not use it
-        script.proposal2(v2, checks, 0, new address[](0), none);
+        address[2] memory older =
+            [address(new ChecksWithoutMembers()), address(new ChecksOfAnyList())];
+        for (uint256 i; i < 4; i++) {
+            if (i == 2) council.pop();
+            checks = UpgradeChecks(older[i % 2]);
+            vm.expectRevert("The checks are out of date");
+            _proposal2(30 days);
+            // The end does not use it
+            script.proposal2(v2, checks, 0, new address[](0), none);
+        }
     }
 
     /// @dev Like the open proposals of the multisigs, the ones that change the members have to be settled before
