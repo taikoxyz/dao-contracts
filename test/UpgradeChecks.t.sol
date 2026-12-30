@@ -188,7 +188,149 @@ contract UpgradeChecksTest is PqCouncilTest {
         checks.requireSeats(v2, council, multisig, emergencyMultisig);
     }
 
+    /// @dev Compares the two as sets
+    function testFuzz_RequiresTheMembers(
+        uint256 _named,
+        uint256 _repeated,
+        uint256 _removed,
+        bool _stranger
+    )
+        public
+    {
+        vm.startPrank(address(dao));
+        signerList.updateSettings(SignerList.Settings(v1, 0));
+        signerList.removeSigners(_pick(_removed));
+        vm.stopPrank();
+        // Otherwise they are almost never the same
+        if (_named % 4 != 0) _named = ~_removed;
+        _stranger = _stranger && _named % 3 == 0;
+
+        address[] memory once = _pick(_named);
+        address[] memory again = _pick(_named & _repeated);
+        address[] memory list = new address[](once.length + again.length + (_stranger ? 1 : 0));
+        for (uint256 i; i < once.length + again.length; i++) {
+            list[i] = i < again.length ? again[i] : once[i - again.length];
+        }
+        if (_stranger) list[list.length - 1] = wallet;
+
+        if (_stranger || _named & 31 != ~_removed & 31) {
+            vm.expectRevert(UpgradeChecks.MembersChanged.selector);
+        }
+        checks.requireMembers(signerList, list);
+    }
+
+    function test_RequiresExactlyTheMembers() public {
+        checks.requireMembers(signerList, council);
+
+        // As many as before
+        _addSigner(wallet);
+        _removeSigner(erin);
+        _expectOtherMembers();
+        council[4] = wallet;
+        checks.requireMembers(signerList, council);
+
+        // The length alone, with a repeated one
+        council[4] = david;
+        _expectOtherMembers();
+        // An agent is not a member
+        council[4] = agent;
+        _expectOtherMembers();
+        council.pop();
+        _expectOtherMembers();
+        council.push(wallet);
+        checks.requireMembers(signerList, council);
+        council.push(david);
+        checks.requireMembers(signerList, council);
+    }
+
+    function _expectOtherMembers() internal {
+        vm.expectRevert(UpgradeChecks.MembersChanged.selector);
+        checks.requireMembers(signerList, council);
+    }
+
     // In a proposal of the DAO that waits while something changes
+
+    /// @dev Without the check, the proposal passes and the new member cannot vote
+    function test_AProposalNoticesANewMember() public {
+        _switch();
+        _migrateCouncil();
+        bytes memory start =
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 180 days), council));
+        bytes memory seats =
+            abi.encodeCall(checks.requireSeats, (v2, council, multisig, emergencyMultisig));
+        IDAO.Action[] memory plain = new IDAO.Action[](3);
+        plain[0] = IDAO.Action(address(checks), 0, abi.encodeCall(checks.requirePqRound, (v2, 0)));
+        plain[1] = IDAO.Action(address(v2), 0, start);
+        plain[2] = IDAO.Action(address(checks), 0, seats);
+        IDAO.Action[] memory actions = new IDAO.Action[](4);
+        actions[0] = plain[0];
+        actions[1] = IDAO.Action(
+            address(checks), 0, abi.encodeCall(checks.requireMembers, (signerList, council))
+        );
+        actions[2] = plain[1];
+        actions[3] = plain[2];
+        uint256 id = _approveStandard(actions);
+        uint256 plainId = _approveStandard(plain);
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+
+        _addSigner(wallet);
+        _migrate(wallet);
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        optimisticPlugin.execute(id);
+        assertTrue(v2.canVote(wallet));
+        optimisticPlugin.execute(plainId);
+        assertFalse(v2.canVote(wallet), "It has migrated, and nobody has named it");
+
+        // Also if another one leaves
+        vmState.revertToState(snap);
+        _addSigner(wallet);
+        _removeSigner(erin);
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        optimisticPlugin.execute(id);
+
+        vmState.revertToState(snap);
+        optimisticPlugin.execute(id);
+        assertTrue(v2.isPqRequired());
+        for (uint256 i; i < council.length; i++) {
+            assertTrue(v2.canVote(council[i]));
+        }
+    }
+
+    /// @dev One proposal replaces a member, and leaves another one out on purpose
+    function test_AProposalChecksTheMembersThatItLeaves() public {
+        _switch();
+        _migrateCouncil();
+        _migrate(wallet);
+        vm.etch(david, "");
+        address[] memory added = new address[](1);
+        added[0] = wallet;
+        address[] memory removed = new address[](1);
+        removed[0] = erin;
+        address[] memory named = new address[](4);
+        (named[0], named[1], named[2], named[3]) = (alice, bob, carol, wallet);
+        council[4] = wallet;
+
+        IDAO.Action[] memory actions = new IDAO.Action[](4);
+        actions[0] =
+            IDAO.Action(address(signerList), 0, abi.encodeCall(signerList.addSigners, (added)));
+        actions[1] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.removeSigners, (removed))
+        );
+        actions[2] = IDAO.Action(
+            address(checks), 0, abi.encodeCall(checks.requireMembers, (signerList, council))
+        );
+        actions[3] = IDAO.Action(
+            address(v2),
+            0,
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 180 days), named))
+        );
+        vm.roll(block.number + 1);
+        _passEmergency(actions);
+        assertTrue(v2.isPqRequired());
+        assertTrue(v2.canVote(wallet));
+        assertFalse(v2.canVote(david));
+    }
 
     /// @dev Without the check, the older list gives the vote back to a seat that the DAO has left out
     function test_AnOlderProposalDoesNotReplaceANewerList() public {

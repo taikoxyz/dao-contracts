@@ -28,6 +28,9 @@ contract UpgradeChecks {
     /// @notice Raised when the DAO has set or ended the requirement of post-quantum seats
     error PqRequirementChanged();
 
+    /// @notice Raised when the SignerList does not have exactly the members that the proposal was made with
+    error MembersChanged();
+
     /// @notice Raised when the members that can vote are fewer than the approvals that one of the multisigs needs
     error NotEnoughSeats(uint256 required, uint256 actual);
 
@@ -80,6 +83,24 @@ contract UpgradeChecks {
         if (_registry.pqRound() != _round) revert PqRequirementChanged();
     }
 
+    /// @notice EncryptionRegistryV2.requirePqUntil() does not know who is missing in its list. If the DAO added or replaced a member while the proposal waited, the new one could not vote until the DAO named it or the requirement ended. For a proposal that calls it.
+    /// @dev If the same proposal adds or removes members, this goes after those actions, and expects the result of them.
+    /// @param _members All of them, also the ones that the proposal leaves out on purpose. A repeated one counts once.
+    function requireMembers(
+        SignerList _signerList,
+        address[] calldata _members
+    )
+        external
+        view
+    {
+        uint256 _count;
+        for (uint256 i = 0; i < _members.length; i++) {
+            if (!_signerList.isListed(_members[i])) revert MembersChanged();
+            if (_isFirst(_members, i)) _count++;
+        }
+        if (_count != _signerList.addresslistLength()) revert MembersChanged();
+    }
+
     /// @notice After EncryptionRegistryV2.requirePqUntil(), in the same proposal. The registry only ensures minSignerListLength seats, and does not know the multisigs. If one of them needed more approvals than there are seats, it could not pass anything until the requirement ends. If both did, nothing could correct it.
     /// @param _members The ones that the proposal names. A repeated one counts once, as in the registry.
     function requireSeats(
@@ -94,10 +115,7 @@ contract UpgradeChecks {
         SignerList _signerList = _registry.signerList();
         uint256 _seats;
         for (uint256 i = 0; i < _members.length; i++) {
-            // Skip the ones that are already counted
-            uint256 _first;
-            while (_members[_first] != _members[i]) _first++;
-            if (_first != i) continue;
+            if (!_isFirst(_members, i)) continue;
             if (_signerList.isListed(_members[i]) && _registry.canVote(_members[i])) _seats++;
         }
 
@@ -105,6 +123,20 @@ contract UpgradeChecks {
         (, uint16 _emergency,,) = _emergencyMultisig.multisigSettings();
         uint256 _needed = _standard > _emergency ? _standard : _emergency;
         if (_seats < _needed) revert NotEnoughSeats(_needed, _seats);
+    }
+
+    /// @dev Whether the account at this position is not on the list before it
+    function _isFirst(
+        address[] calldata _accounts,
+        uint256 _index
+    )
+        internal
+        pure
+        returns (bool)
+    {
+        uint256 _first;
+        while (_accounts[_first] != _accounts[_index]) _first++;
+        return _first == _index;
     }
 
     /// @dev The condition does not tell its minimum, so this asks for a proposal with the given duration
