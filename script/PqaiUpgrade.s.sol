@@ -30,7 +30,7 @@ interface VmRpc {
 /// @notice Deploys the contracts of the upgrade, prints the actions of each DAO proposal and checks the result. It only needs a deployer with gas: nothing changes on the DAO until its proposals are executed.
 /// @dev forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --broadcast --verify (plus the signer flags)
 ///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
-///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "printProposal2(address,address,uint64,address[])" <registry> <checks> <until> "[<member>,...]"
+///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "printProposal2(address,address,uint64,address[],address[])" <registry> <checks> <until> "[<member>,...]" "[<left out>,...]"
 ///      forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --sig "printRollback(address,address,address[])" <registry> <checks> "[<member>,...]"
 contract PqaiUpgradeScript is Script {
     struct Deployment {
@@ -128,32 +128,39 @@ contract PqaiUpgradeScript is Script {
     /// @dev Review the new key or wallet of each member and agent before: isPqSeat() does not see them.
     /// A member that has not migrated must not be named. Whoever breaks its key before the execution could migrate it, and the DAO would approve the seat. The registry only ensures minSignerListLength seats, so the approvals of both multisigs are compared here too. If the same proposal changes these settings, compare them by hand.
     /// The approvals that were given before the execution still count, also the ones of ECDSA keys. Look at the open proposals of both multisigs before executing it.
-    /// It reverts if the DAO has set or ended the requirement since it was made, and if too few seats remain for the approvals that the multisigs need by then.
+    /// It reverts if the DAO has set or ended the requirement or changed the members since it was made, and if too few seats remain for the approvals that the multisigs need by then.
     /// The actions of the same proposal that add or remove members go before these.
+    /// @param _members The ones that can vote from then on
+    /// @param _leftOut The other members, which are left out on purpose. Both lists together are the members at the time of the execution, or it reverts.
     function proposal2(
         EncryptionRegistryV2 _v2,
         UpgradeChecks _checks,
         uint64 _until,
-        address[] memory _members
+        address[] memory _members,
+        address[] memory _leftOut
     )
         public
         view
         returns (IDAO.Action[] memory actions_)
     {
-        _requireDistinct(_members);
+        address[] memory _all = _join(_members, _leftOut);
+        _requireDistinct(_all);
         for (uint256 i = 0; i < _members.length; i++) {
             require(isReady(_v2, _members[i]), "A member is not ready");
         }
 
-        actions_ = new IDAO.Action[](_until == 0 ? 2 : 3);
+        actions_ = new IDAO.Action[](_until == 0 ? 2 : 4);
         actions_[0] = _checkAction(
             _checks, abi.encodeCall(UpgradeChecks.requirePqRound, (_v2, _v2.pqRound()))
         );
-        actions_[1] = _action(
+        IDAO.Action memory _require = _action(
             address(_v2), abi.encodeCall(EncryptionRegistryV2.requirePqUntil, (_until, _members))
         );
         // It can always be ended
-        if (_until == 0) return actions_;
+        if (_until == 0) {
+            actions_[1] = _require;
+            return actions_;
+        }
 
         Deployment memory _d = deployment();
         (EncryptionRegistry _current,) = _d.signerList.settings();
@@ -164,8 +171,12 @@ contract PqaiUpgradeScript is Script {
         require(
             _until <= block.timestamp + _v2.MAX_REQUIREMENT_PERIOD(), "The date is too far away"
         );
-        // It cannot pass before the previous action, so nothing calls it here. The address is the one of the first check
-        actions_[2] = _action(
+        // Nothing calls these two here. The first one does not pass yet if the same proposal changes the members, and the second one does not pass before the requirement. The address is the one of the first check
+        actions_[1] = _action(
+            address(_checks), abi.encodeCall(UpgradeChecks.requireMembers, (_d.signerList, _all))
+        );
+        actions_[2] = _require;
+        actions_[3] = _action(
             address(_checks),
             abi.encodeCall(
                 UpgradeChecks.requireSeats, (_v2, _members, _d.multisig, _d.emergencyMultisig)
@@ -230,31 +241,39 @@ contract PqaiUpgradeScript is Script {
         EncryptionRegistryV2 _v2,
         UpgradeChecks _checks,
         uint64 _until,
-        address[] memory _members
+        address[] memory _members,
+        address[] memory _leftOut
     )
         external
         view
     {
-        _print("Proposal 2", proposal2(_v2, _checks, _until, _members));
+        _print("Proposal 2", proposal2(_v2, _checks, _until, _members, _leftOut));
         // Everybody can vote after the end
         if (_until == 0) return;
         console.log("Approvals that were given before the execution still count.");
         console.log("Settle the open proposals of both multisigs before.");
         console.log("Run this again right before the execution, and compare the warnings.");
 
+        for (uint256 i = 0; i < _leftOut.length; i++) {
+            console.log("Left out, and could not vote any more:", _leftOut[i]);
+        }
+
+        // The rest is only right if previous actions of the same proposal change the members
         SignerList _signerList = deployment().signerList;
-        for (uint256 i = 0; i < _members.length; i++) {
-            // Only right if a previous action of the same proposal adds it
-            if (!_signerList.isListed(_members[i])) {
-                console.log("WARNING: not a member yet:", _members[i]);
+        address[] memory _all = _join(_members, _leftOut);
+        for (uint256 i = 0; i < _all.length; i++) {
+            if (!_signerList.isListed(_all[i])) {
+                console.log("WARNING: reverts unless it adds this member before:", _all[i]);
             }
         }
-        (address[] memory _missing, uint256 _unknown) = unnamed(_v2, _members);
+        (address[] memory _missing, uint256 _unknown) = unnamed(_v2, _all);
         for (uint256 i = 0; i < _missing.length; i++) {
-            console.log("WARNING: could not vote any more:", _missing[i]);
+            console.log("WARNING: reverts unless it removes this member before:", _missing[i]);
         }
         if (_unknown != 0) {
-            console.log("WARNING: could not vote any more, and not registered:", _unknown);
+            console.log(
+                "WARNING: reverts unless it removes other members before, not registered:", _unknown
+            );
         }
     }
 
@@ -300,7 +319,7 @@ contract PqaiUpgradeScript is Script {
         view
         returns (IDAO.Action[] memory actions_)
     {
-        IDAO.Action[] memory _end = proposal2(_v2, _checks, 0, new address[](0));
+        IDAO.Action[] memory _end = proposal2(_v2, _checks, 0, new address[](0), new address[](0));
         actions_ = new IDAO.Action[](4);
         actions_[0] = _requireSettings(_checks, address(_v2));
         actions_[1] = _end[0];
@@ -495,6 +514,20 @@ contract PqaiUpgradeScript is Script {
             require(_signerList.isListed(_members[i]), "Not a member");
         }
         require(_members.length == _signerList.addresslistLength(), "A member is missing");
+    }
+
+    function _join(
+        address[] memory _first,
+        address[] memory _second
+    )
+        internal
+        pure
+        returns (address[] memory all_)
+    {
+        all_ = new address[](_first.length + _second.length);
+        for (uint256 i = 0; i < all_.length; i++) {
+            all_[i] = i < _first.length ? _first[i] : _second[i - _first.length];
+        }
     }
 
     function _requireDistinct(address[] memory _members) internal pure {

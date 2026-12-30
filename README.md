@@ -151,8 +151,8 @@ forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --broadcast --verify
 # After proposal 1 has been executed: check it and print the state of each seat. Name every member, also the ones that have not registered
 forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "check(address,address,address[])" <registry> <condition> "[<member>,...]"
 
-# When the seats have migrated: print the proposal that requires post-quantum seats until the given date (a timestamp)
-forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printProposal2(address,address,uint64,address[])" <registry> <checks> <until> "[<member>,...]"
+# When the seats have migrated: print the proposal that requires post-quantum seats until the given date (a timestamp). The last list has the members that are left out on purpose, or is []
+forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printProposal2(address,address,uint64,address[],address[])" <registry> <checks> <until> "[<member>,...]" "[<left out>,...]"
 
 # Only if the DAO wants to go back: print the rollback, and what the first registry does not know
 forge script script/PqaiUpgrade.s.sol --rpc-url "$RPC_URL" --sig "printRollback(address,address,address[])" <registry> <checks> "[<member>,...]"
@@ -171,7 +171,7 @@ The switch and the settings that come with it are DAO proposals. A standard prop
 - `requireMembers()`: the Signer List does not have exactly the given members. A member that the DAO adds or replaces while the proposal waits is not on the list for `requirePqUntil()`, and could not vote. Name every member here, also the ones that the proposal leaves out on purpose. If the same proposal adds or removes members, it goes after those actions.
 - `requireSeats()`, which goes after `requirePqUntil()`: fewer members can vote than the approvals that one of the multisigs needs by then.
 
-The proposals of the script include these calls: the first three are in proposal 1, `requirePqRound()` is in proposal 2 and in the rollback, which also has the first one, and `requireSeats()` is in proposal 2. If one of them reverts, run the script again. The script makes these calls itself before it prints a proposal, except the last one, because the DAO would not notice a wrong address without code. Keep the address of `UpgradeChecks`, since the later proposals use the same one.
+The proposals of the script include these calls: the first three are in proposal 1, `requirePqRound()` is in proposal 2 and in the rollback, which also has the first one, and `requireMembers()` and `requireSeats()` are in proposal 2. If one of them reverts, run the script again. The script makes these calls itself before it prints a proposal, except the last two, because the DAO would not notice a wrong address without code. Keep the address of `UpgradeChecks`, since the later proposals use the same one.
 
 The first registry keeps the agents and keys from before the switch. After a rollback, an agent that a member has replaced since then would vote for it again, also if it was replaced because its key leaked. `printRollback()` warns about each member with another voter or another key. Members can correct their entry on the first registry while the second one is still in use, so do that and run it again before proposing the rollback.
 
@@ -183,7 +183,7 @@ The warnings are only true when they are printed. If a member replaces its agent
 
 The first registry rejects agents with code: a member that has one removes the old agent there (`appointAgent()` with its own address), and votes itself after the rollback. The first registry on mainnet is older than the rules for a clean-up above. If members have left and come back since the switch, deploy a new registry instead of going back to it: `printRollback()` does not notice what the first one still has from before, and is silent once these members have corrected their entries. If the DAO rolls back and wants the second version again later, deploy a new one too, because the old one has missed the changes in between.
 
-`printProposal2()` refuses a date that the registry could reject when the proposal is executed: the requirement has to last longer than the longest wait of a standard proposal (33 days with the settings on mainnet), and 365 days at most from today. If the same proposal adds or removes members, those actions go before the ones that it prints. If the members change while it is pending, cancel it (see above) and make it again with the new list, because a member that is not named cannot vote.
+`printProposal2()` refuses a date that the registry could reject when the proposal is executed: the requirement has to last longer than the longest wait of a standard proposal (33 days with the settings on mainnet), and 365 days at most from today. Both of its lists together have to be the members of the council at the time of the execution. If the same proposal adds or removes members, those actions go before the ones that it prints. If the DAO changes the members while it is pending, it reverts, and has to be made again: a new member that nobody has named could not vote.
 
 Before executing a proposal that calls `requirePqUntil()`, settle the proposals that are open on both multisigs. The approvals that they have still count, also the ones of ECDSA keys. The DAO names a seat for the whole period: a named member that is removed and added back can vote again without being named again, unless the DAO calls `requirePqUntil()` with a new list.
 

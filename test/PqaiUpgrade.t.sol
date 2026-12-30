@@ -65,6 +65,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
     PqaiUpgradeScript script;
     StandardProposalCondition condition;
     UpgradeChecks checks;
+    address[] none;
 
     function setUp() public override {
         super.setUp();
@@ -81,7 +82,27 @@ contract PqaiUpgradeTest is PqCouncilTest {
     }
 
     function _proposal2(uint256 _period) internal view returns (IDAO.Action[] memory) {
-        return script.proposal2(v2, checks, uint64(block.timestamp + _period), council);
+        return script.proposal2(v2, checks, uint64(block.timestamp + _period), council, none);
+    }
+
+    /// @dev The members of the council that is left can vote, and this one cannot
+    function _proposal2Without(
+        address _leftOut,
+        uint256 _period
+    )
+        internal
+        view
+        returns (IDAO.Action[] memory)
+    {
+        return
+            script.proposal2(
+                v2, checks, uint64(block.timestamp + _period), council, _list(_leftOut)
+            );
+    }
+
+    function _list(address _account) internal pure returns (address[] memory list) {
+        list = new address[](1);
+        list[0] = _account;
     }
 
     function _assertRegistry(address _registry) internal {
@@ -229,7 +250,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
             _expectRevert(reason);
             script.printRollback(v2, UpgradeChecks(wrong[i]), council);
             _expectRevert(reason);
-            script.proposal2(v2, UpgradeChecks(wrong[i]), 0, new address[](0));
+            script.proposal2(v2, UpgradeChecks(wrong[i]), 0, new address[](0), none);
         }
         _migrateCouncil();
         for (uint256 i; i < wrong.length; i++) {
@@ -237,9 +258,9 @@ contract PqaiUpgradeTest is PqCouncilTest {
             bytes memory reason =
                 wrong[i] == address(v2) ? bytes("") : bytes("Address: call to non-contract");
             _expectRevert(reason);
-            script.proposal2(v2, UpgradeChecks(wrong[i]), until, council);
+            script.proposal2(v2, UpgradeChecks(wrong[i]), until, council, none);
             _expectRevert(reason);
-            script.printProposal2(v2, UpgradeChecks(wrong[i]), until, council);
+            script.printProposal2(v2, UpgradeChecks(wrong[i]), until, council, none);
         }
         _passRollback();
         _assertRegistry(address(v1));
@@ -818,23 +839,25 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _passEmergency(_proposal1());
         _migrateCouncil();
         IDAO.Action[] memory actions = _proposal2(30 days);
-        assertEq(actions.length, 3);
+        assertEq(actions.length, 4);
         assertEq(actions[0].to, address(checks));
         assertEq(actions[0].data, abi.encodeCall(checks.requirePqRound, (v2, 0)));
-        assertEq(actions[1].to, address(v2));
-        assertEq(
-            actions[1].data,
-            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council))
-        );
-        assertEq(actions[2].to, address(checks));
+        assertEq(actions[1].to, address(checks));
+        assertEq(actions[1].data, abi.encodeCall(checks.requireMembers, (signerList, council)));
+        assertEq(actions[2].to, address(v2));
         assertEq(
             actions[2].data,
+            abi.encodeCall(v2.requirePqUntil, (uint64(block.timestamp + 30 days), council))
+        );
+        assertEq(actions[3].to, address(checks));
+        assertEq(
+            actions[3].data,
             abi.encodeCall(checks.requireSeats, (v2, council, multisig, emergencyMultisig))
         );
-        for (uint256 i; i < 3; i++) {
+        for (uint256 i; i < 4; i++) {
             assertEq(actions[i].value, 0);
         }
-        script.printProposal2(v2, checks, uint64(block.timestamp + 30 days), council);
+        script.printProposal2(v2, checks, uint64(block.timestamp + 30 days), council, none);
         for (uint256 i; i < council.length; i++) {
             bytes memory code = council[i].code;
             vm.etch(council[i], "");
@@ -859,7 +882,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _assertUnnamed(2, 0);
         assertEq(missing[0], bob);
         assertEq(missing[1], erin);
-        script.printProposal2(v2, checks, uint64(block.timestamp + 30 days), council);
+        script.printProposal2(v2, checks, uint64(block.timestamp + 30 days), council, none);
         // The ones that left do not count
         _removeSigner(erin);
         _assertUnnamed(1, 0);
@@ -871,9 +894,74 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _assertUnnamed(1, 1);
         council.pop();
 
+        vm.expectRevert("A member is repeated");
+        _proposal2Without(council[4], 30 days);
         council[4] = council[0];
         vm.expectRevert("A member is repeated");
         _proposal2(30 days);
+    }
+
+    /// @dev A new member could not vote, because the proposal does not name it. Whoever is left out on purpose is not named either, and does not stop it
+    function test_RevertWhen_TheMembersChangeBeforeTheExecution() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        vm.etch(erin, "");
+        council.pop();
+        script.printProposal2(v2, checks, uint64(block.timestamp + 180 days), council, _list(erin));
+        IDAO.Action[] memory actions = _proposal2Without(erin, 180 days);
+        assertEq(actions[2].data, _proposal2(180 days)[2].data, "Only the check has erin");
+        uint256 id = _approveStandard(actions);
+        // The same without telling who is left out
+        uint256 incomplete = _approveStandard(_proposal2(180 days));
+        vm.warp(block.timestamp + DURATION + EXIT_WINDOW);
+        uint256 snap = vmState.snapshotState();
+
+        for (uint256 change; change < 4; change++) {
+            if (change != 3) {
+                _addSigner(wallet);
+                _migrate(wallet);
+            }
+            if (change == 1) _removeSigner(david);
+            if (change > 1) _removeSigner(erin);
+            vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+            optimisticPlugin.execute(id);
+            assertFalse(v2.isPqRequired());
+            assertTrue(v2.canVote(wallet));
+            vmState.revertToState(snap);
+        }
+
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        optimisticPlugin.execute(incomplete);
+        optimisticPlugin.execute(id);
+        assertTrue(v2.isPqRequired());
+        assertFalse(v2.canVote(erin));
+        assertTrue(v2.canVote(david));
+    }
+
+    /// @dev The actions that change the members go before the ones of the script
+    function test_Proposal2_CanReplaceAMember() public {
+        _passEmergency(_proposal1());
+        _migrateCouncil();
+        _migrate(wallet);
+        council[4] = wallet;
+        script.printProposal2(v2, checks, uint64(block.timestamp + 180 days), council, none);
+        IDAO.Action[] memory last = _proposal2(180 days);
+        IDAO.Action[] memory actions = new IDAO.Action[](6);
+        actions[0] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.addSigners, (_list(wallet)))
+        );
+        actions[1] = IDAO.Action(
+            address(signerList), 0, abi.encodeCall(signerList.removeSigners, (_list(erin)))
+        );
+        for (uint256 i; i < 4; i++) {
+            actions[i + 2] = last[i];
+        }
+        uint256 alone = _approveEmergency(last);
+        _assertStopped(alone, last, 1);
+        _passEmergency(actions);
+        assertTrue(v2.isPqRequired());
+        assertTrue(v2.canVote(wallet));
+        assertFalse(v2.canVote(erin));
     }
 
     function _assertUnnamed(uint256 _known, uint256 _unknown) internal {
@@ -887,16 +975,16 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _passEmergency(_proposal1());
         _migrateCouncil();
         council.pop();
-        _passEmergency(_proposal2(30 days));
+        _passEmergency(_proposal2Without(erin, 30 days));
         assertFalse(v2.canVote(erin));
 
-        IDAO.Action[] memory actions = script.proposal2(v2, checks, 0, new address[](0));
+        IDAO.Action[] memory actions = script.proposal2(v2, checks, 0, new address[](0), none);
         assertEq(actions.length, 2);
         _passEmergency(actions);
         assertTrue(v2.canVote(erin));
 
         vm.expectCall(address(signerList), "", 0);
-        script.printProposal2(v2, checks, 0, new address[](0));
+        script.printProposal2(v2, checks, 0, new address[](0), none);
     }
 
     /// @dev The registry asks for minSignerListLength seats, also if the multisigs need fewer approvals
@@ -916,7 +1004,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         v2.requirePqUntil(uint64(block.timestamp + 30 days), council);
         // It can always be ended
         council.pop();
-        script.proposal2(v2, checks, 0, council);
+        script.proposal2(v2, checks, 0, council, none);
         _passEmergency(actions);
         assertTrue(v2.isPqRequired());
     }
@@ -944,8 +1032,8 @@ contract PqaiUpgradeTest is PqCouncilTest {
         uint64 until = v2.pqRequiredUntil();
 
         IDAO.Action[][3] memory pending = [
-            script.proposal2(v2, checks, until, council),
-            script.proposal2(v2, checks, 0, new address[](0)),
+            script.proposal2(v2, checks, until, council, none),
+            script.proposal2(v2, checks, 0, new address[](0), none),
             script.rollback(v2, checks)
         ];
         uint256[3] memory ids;
@@ -997,13 +1085,13 @@ contract PqaiUpgradeTest is PqCouncilTest {
         _migrateCouncil();
         IDAO.Action[] memory five = _proposal2(180 days);
         council.pop();
-        IDAO.Action[] memory four = _proposal2(180 days);
+        IDAO.Action[] memory four = _proposal2Without(erin, 180 days);
         for (uint256 i; i < 3; i++) {
             uint256 snap = vmState.snapshotState();
             uint256 id = _approveEmergency(four);
             uint256 fiveId = _approveEmergency(five);
             _setApprovals(i == 1 ? 3 : 5, i == 0 ? 4 : 5);
-            _assertStopped(id, four, 2);
+            _assertStopped(id, four, 3);
             assertEq(v2.pqRequiredUntil(), 0);
             assertTrue(v2.canVote(erin));
             // With the fifth seat, it is enough
@@ -1018,7 +1106,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         uint256 last = _approveEmergency(four);
         bytes memory code = council[3].code;
         vm.etch(council[3], "");
-        _assertStopped(last, four, 2);
+        _assertStopped(last, four, 3);
         vm.etch(council[3], code);
         emergencyMultisig.execute(last, "ipfs://", four);
         assertTrue(v2.isPqRequired());
@@ -1046,14 +1134,14 @@ contract PqaiUpgradeTest is PqCouncilTest {
         if (_until == 0) _until = 1;
         if (_until < first) {
             vm.expectRevert("The date is too early");
-            script.proposal2(v2, checks, _until, council);
+            script.proposal2(v2, checks, _until, council, none);
             return;
         } else if (_until > last) {
             vm.expectRevert("The date is too far away");
-            script.proposal2(v2, checks, _until, council);
+            script.proposal2(v2, checks, _until, council, none);
             return;
         }
-        IDAO.Action[] memory actions = script.proposal2(v2, checks, _until, council);
+        IDAO.Action[] memory actions = script.proposal2(v2, checks, _until, council, none);
         uint256 id = _approveStandardLate(actions);
         uint256 snap = vmState.snapshotState();
         optimisticPlugin.execute(id);
@@ -1139,7 +1227,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         }
         IDAO.Action[] memory actions = _proposal2(180 days);
         vm.prank(address(dao));
-        (bool ok,) = actions[1].to.call(actions[1].data);
+        (bool ok,) = actions[2].to.call(actions[2].data);
         assertTrue(ok);
     }
 
@@ -1269,7 +1357,7 @@ contract PqaiUpgradeTest is PqCouncilTest {
         }
         (ready,) = other.check(v2, condition, council);
         assertEq(ready, 5);
-        other.printProposal2(v2, checks, uint64(block.timestamp + 180 days), council);
+        other.printProposal2(v2, checks, uint64(block.timestamp + 180 days), council, none);
     }
 
     /// @dev What the node returns for the creation of the reader is what the EVM would store as its code

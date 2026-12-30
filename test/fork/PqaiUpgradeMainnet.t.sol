@@ -101,6 +101,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
     bytes32 constant PROPOSER = keccak256("PROPOSER_PERMISSION");
 
     address[] members;
+    address[] none;
     address[] voters;
     EncryptionRegistryV2 v2;
     StandardProposalCondition condition;
@@ -232,7 +233,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         // Too early: the script does not make the proposal, and the action reverts
         PqaiUpgradeScript script = new ForkUpgradeScript();
         vm.expectRevert("A member is not ready");
-        script.proposal2(v2, checks, until, members);
+        script.proposal2(v2, checks, until, members, none);
         uint256 id = _approveEmergency(actions);
         vm.expectRevert();
         emergencyMultisig.execute(id, "ipfs://", actions);
@@ -242,9 +243,9 @@ contract PqaiUpgradeMainnetForkTest is Test {
             if (members[i] != voters[i]) _migrateSafe(members[i]);
             assertTrue(v2.isPqSeat(members[i]));
         }
-        actions = script.proposal2(v2, checks, until, members);
-        assertEq(actions.length, 3);
-        script.printProposal2(v2, checks, until, members);
+        actions = script.proposal2(v2, checks, until, members, none);
+        assertEq(actions.length, 4);
+        script.printProposal2(v2, checks, until, members, none);
         vm.roll(block.number + 1);
         _passEmergency(actions);
         assertEq(v2.pqRequiredUntil(), until);
@@ -263,7 +264,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         assertTrue(multisig.canApprove(open, voters[1]));
 
         // The DAO can end it, with the seats that are left
-        actions = new ForkUpgradeScript().proposal2(v2, checks, 0, new address[](0));
+        actions = new ForkUpgradeScript().proposal2(v2, checks, 0, new address[](0), none);
         (voters[0], voters[4]) = (voters[4], voters[0]);
         _passEmergency(actions);
         assertTrue(multisig.canApprove(open, voters[4]));
@@ -289,10 +290,10 @@ contract PqaiUpgradeMainnetForkTest is Test {
             if (members[i] != voters[i]) _migrateSafe(members[i]);
         }
         uint64 until = uint64(block.timestamp + 180 days);
-        uint256 older = _passStandard(script.proposal2(v2, checks, until, members));
+        uint256 older = _passStandard(script.proposal2(v2, checks, until, members, none));
         address left = members[4];
         members.pop();
-        IDAO.Action[] memory four = script.proposal2(v2, checks, until, members);
+        IDAO.Action[] memory four = script.proposal2(v2, checks, until, members, _list(left));
         snap = vmState.snapshotState();
         // A newer list with the same date
         _passEmergency(four);
@@ -302,6 +303,15 @@ contract PqaiUpgradeMainnetForkTest is Test {
         assertFalse(v2.canVote(left));
         vmState.revertToState(snap);
 
+        // A new member, which nobody has named
+        address[] memory added = _list(address(uint160(0xadded0000)));
+        vm.prank(address(dao));
+        signerList.addSigners(added);
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 1));
+        optimistic.execute(older);
+        assertTrue(v2.canVote(added[0]));
+        vmState.revertToState(snap);
+
         // Four seats, and then the emergency path needs five approvals
         uint256 id = _approveEmergency(four);
         (,,, uint32 expiration) = emergencyMultisig.multisigSettings();
@@ -309,7 +319,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         emergencyMultisig.updateMultisigSettings(
             EmergencyMultisig.MultisigSettings(true, 5, signerList, expiration)
         );
-        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 2));
+        vm.expectRevert(abi.encodeWithSelector(DAO.ActionFailed.selector, 3));
         emergencyMultisig.execute(id, "ipfs://", four);
         optimistic.execute(older);
         assertTrue(v2.isPqRequired(), "With the fifth seat it is enough");
@@ -376,7 +386,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         }
         PqaiUpgradeScript script = new ForkUpgradeScript();
         uint64 until = uint64(block.timestamp + 180 days);
-        _passEmergency(script.proposal2(v2, checks, until, members));
+        _passEmergency(script.proposal2(v2, checks, until, members, none));
         vm.roll(block.number + 1);
 
         // Two new members, which are post-quantum accounts, take the place of two others
@@ -484,7 +494,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         }
         _passEmergency(
             new ForkUpgradeScript()
-                .proposal2(v2, checks, uint64(block.timestamp + 180 days), members)
+                .proposal2(v2, checks, uint64(block.timestamp + 180 days), members, none)
         );
         uint256[5] memory required = _measureVotes(id);
         for (uint256 i; i < members.length; i++) {
