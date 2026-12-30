@@ -2,6 +2,7 @@
 pragma solidity ^0.8.17;
 
 import { PqaiUpgradeScript } from "../../script/PqaiUpgrade.s.sol";
+import { Seat, SeatLib } from "../../script/SeatReader.sol";
 import { EmergencyMultisig } from "../../src/EmergencyMultisig.sol";
 import { EncryptionRegistry } from "../../src/EncryptionRegistry.sol";
 import { EncryptionRegistryV2 } from "../../src/EncryptionRegistryV2.sol";
@@ -55,6 +56,36 @@ interface ISafeOwners {
         returns (bool);
 }
 
+/// @dev The node does not know what a test deploys or changes on its fork
+contract ForkUpgradeScript is PqaiUpgradeScript {
+    function seatOf(
+        EncryptionRegistryV2 _v2,
+        address _member
+    )
+        public
+        view
+        override
+        returns (Seat memory)
+    {
+        return SeatLib.read(_v2, _member);
+    }
+
+    function askNode(bytes memory _initCode) external view returns (bytes memory) {
+        return _askNode(_initCode);
+    }
+}
+
+/// @dev SeatReader for a registry that is not deployed yet
+contract NewRegistrySeatReader {
+    constructor(SignerList _signerList, address _member) {
+        bytes memory _seat =
+            abi.encode(SeatLib.read(new EncryptionRegistryV2(_signerList), _member));
+        assembly {
+            return(add(_seat, 32), mload(_seat))
+        }
+    }
+}
+
 /// @notice Runs the DAO proposals of the upgrade on the live contracts, with the live settings and people. Skipped unless it runs with --fork-url <mainnet>: see `make test-fork`.
 contract PqaiUpgradeMainnetForkTest is Test {
     VmState constant vmState = VmState(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -91,7 +122,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
             signerList.addresslistLength(),
             "Every member must have registered a key"
         );
-        (v2, condition, checks) = new PqaiUpgradeScript().deploy();
+        (v2, condition, checks) = new ForkUpgradeScript().deploy();
     }
 
     /// @notice The local tests start from a copy of the live registry. Only the hash of the sources differs
@@ -128,13 +159,34 @@ contract PqaiUpgradeMainnetForkTest is Test {
         assertTrue(dao.hasPermission(address(1), address(2), "NEXT", ""));
     }
 
+    /// @notice The node gives the same answer about each seat as the EVM of the test.
+    function test_TheNodeReadsTheSeats() public {
+        ForkUpgradeScript script = new ForkUpgradeScript();
+        for (uint256 i; i <= members.length; i++) {
+            // A contract that is not a Safe stands for an account that has migrated
+            address member = i < members.length ? members[i] : address(dao);
+            bytes memory answer = script.askNode(
+                abi.encodePacked(
+                    type(NewRegistrySeatReader).creationCode, abi.encode(signerList, member)
+                )
+            );
+            assertEq(answer, abi.encode(script.seatOf(v2, member)));
+            assertEq(abi.decode(answer, (Seat)).ready, i == members.length);
+        }
+
+        // A node that fails does not say that a seat is not ready. This registry is only on the fork
+        PqaiUpgradeScript live = new PqaiUpgradeScript();
+        vm.expectRevert();
+        live.isReady(v2, members[0]);
+    }
+
     /// @notice Proposal 1 through the emergency path: 4 approvals, no waiting. Votes on open proposals go on.
     function test_Proposal1_EmergencyPath() public {
         uint256 inFlight = _create(voters[4], new IDAO.Action[](0));
         vm.prank(voters[0]);
         multisig.approve(inFlight, false);
         _passEmergency(_proposal1());
-        (, uint256 unregistered) = new PqaiUpgradeScript().check(v2, condition, members);
+        (, uint256 unregistered) = new ForkUpgradeScript().check(v2, condition, members);
         assertEq(unregistered, 0, "Everybody has a key today");
         _assertUntouched(address(v2));
         for (uint256 i = 1; i < 3; i++) {
@@ -178,7 +230,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
             IDAO.Action(address(v2), 0, abi.encodeCall(v2.requirePqUntil, (until, members)));
 
         // Too early: the script does not make the proposal, and the action reverts
-        PqaiUpgradeScript script = new PqaiUpgradeScript();
+        PqaiUpgradeScript script = new ForkUpgradeScript();
         vm.expectRevert("A member is not ready");
         script.proposal2(v2, checks, until, members);
         uint256 id = _approveEmergency(actions);
@@ -211,7 +263,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
         assertTrue(multisig.canApprove(open, voters[1]));
 
         // The DAO can end it, with the seats that are left
-        actions = new PqaiUpgradeScript().proposal2(v2, checks, 0, new address[](0));
+        actions = new ForkUpgradeScript().proposal2(v2, checks, 0, new address[](0));
         (voters[0], voters[4]) = (voters[4], voters[0]);
         _passEmergency(actions);
         assertTrue(multisig.canApprove(open, voters[4]));
@@ -219,7 +271,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
 
     /// @notice What the live DAO decides while a proposal waits is not undone when someone executes it later.
     function test_AProposalThatIsOutOfDateDoesNotPass() public {
-        PqaiUpgradeScript script = new PqaiUpgradeScript();
+        PqaiUpgradeScript script = new ForkUpgradeScript();
         assertEq(script.longestWait(), 14 days + 10 days + 7 days + 2 days);
         uint256 pid = _passStandard(_proposal1());
         uint256 snap = vmState.snapshotState();
@@ -304,7 +356,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
     function test_Rollback() public {
         _passEmergency(_proposal1());
         vm.roll(block.number + 1);
-        PqaiUpgradeScript script = new PqaiUpgradeScript();
+        PqaiUpgradeScript script = new ForkUpgradeScript();
         (address[] memory otherVoters, address[] memory otherKeys) = script.differences(v2, members);
         assertEq(otherVoters.length, 0);
         assertEq(otherKeys.length, 0);
@@ -322,7 +374,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
             _migrate(voters[i]);
             if (members[i] != voters[i]) _migrateSafe(members[i]);
         }
-        PqaiUpgradeScript script = new PqaiUpgradeScript();
+        PqaiUpgradeScript script = new ForkUpgradeScript();
         uint64 until = uint64(block.timestamp + 180 days);
         _passEmergency(script.proposal2(v2, checks, until, members));
         vm.roll(block.number + 1);
@@ -431,7 +483,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
             if (members[i] != voters[i]) _migrateSafe(members[i]);
         }
         _passEmergency(
-            new PqaiUpgradeScript()
+            new ForkUpgradeScript()
                 .proposal2(v2, checks, uint64(block.timestamp + 180 days), members)
         );
         uint256[5] memory required = _measureVotes(id);
@@ -474,7 +526,7 @@ contract PqaiUpgradeMainnetForkTest is Test {
     }
 
     function _proposal1() internal returns (IDAO.Action[] memory) {
-        return new PqaiUpgradeScript().proposal1(v2, condition, checks);
+        return new ForkUpgradeScript().proposal1(v2, condition, checks);
     }
 
     function _assertUntouched(address _registry) internal {

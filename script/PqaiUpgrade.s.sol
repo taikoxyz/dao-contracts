@@ -10,10 +10,22 @@ import { OptimisticTokenVotingPlugin } from "../src/OptimisticTokenVotingPlugin.
 import { SignerList } from "../src/SignerList.sol";
 import { UpgradeChecks } from "../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
+import { Seat, SeatReader } from "./SeatReader.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
 import { Address } from "@openzeppelin/contracts/utils/Address.sol";
 import { Script, console2 as console } from "forge-std/Script.sol";
+
+/// @dev The cheatcode only reads, but forge-std does not declare it as a view
+interface VmRpc {
+    function rpc(
+        string calldata _method,
+        string calldata _params
+    )
+        external
+        view
+        returns (bytes memory);
+}
 
 /// @notice Deploys the contracts of the upgrade, prints the actions of each DAO proposal and checks the result. It only needs a deployer with gas: nothing changes on the DAO until its proposals are executed.
 /// @dev forge script script/PqaiUpgrade.s.sol --rpc-url $RPC_URL --broadcast --verify (plus the signer flags)
@@ -31,9 +43,6 @@ contract PqaiUpgradeScript is Script {
     }
 
     bytes32 internal constant PROPOSER = keccak256("PROPOSER_PERMISSION");
-
-    /// @dev What the registry gives to the check of each seat (SEAT_CHECK_GAS there). It leaves out a seat that needs more
-    uint256 internal constant SEAT_CHECK_GAS = 1_500_000;
 
     /// @notice The contracts of the DAO on mainnet. The local tests override it.
     function deployment() public view virtual returns (Deployment memory) {
@@ -174,11 +183,47 @@ contract PqaiUpgradeScript is Script {
 
     /// @notice Whether the registry would approve the seat, with the gas that it gives to the check
     function isReady(EncryptionRegistryV2 _v2, address _member) public view returns (bool) {
-        try _v2.isPqSeat{ gas: SEAT_CHECK_GAS }(_member) returns (bool _ready) {
-            return _ready;
-        } catch {
-            return false;
-        }
+        return seatOf(_v2, _member).ready;
+    }
+
+    /// @notice The state of a seat, as the node of the RPC endpoint sees it.
+    /// @dev Nothing else here may read the code of a member, an agent or an owner. The EVM of Foundry may not know the code of an account that retired its ECDSA key (0xef0101 || address): 1.4.2 and 1.7.1 stop when they load it, and in 1.11.0 a call to it burns all of its gas, so that a Safe with several of them would not look ready.
+    /// The local tests override it.
+    function seatOf(
+        EncryptionRegistryV2 _v2,
+        address _member
+    )
+        public
+        view
+        virtual
+        returns (Seat memory)
+    {
+        return abi.decode(
+            _askNode(abi.encodePacked(type(SeatReader).creationCode, abi.encode(_v2, _member))),
+            (Seat)
+        );
+    }
+
+    /// @dev Runs the creation of a contract on the node, at the block of the fork, and returns what it returns. If the node fails, this reverts.
+    function _askNode(bytes memory _initCode) internal view returns (bytes memory) {
+        return VmRpc(address(vm))
+            .rpc(
+                "eth_call",
+                string.concat(
+                    '[{"data":"', vm.toString(_initCode), '"},"', _quantity(block.number), '"]'
+                )
+            );
+    }
+
+    /// @dev JSON-RPC wants numbers in hexadecimal and without leading zeros
+    function _quantity(uint256 _number) internal pure returns (string memory) {
+        bytes16 _digits = "0123456789abcdef";
+        bytes memory _text;
+        do {
+            _text = abi.encodePacked(_digits[_number & 15], _text);
+            _number >>= 4;
+        } while (_number != 0);
+        return string.concat("0x", string(_text));
     }
 
     function printProposal2(
@@ -410,14 +455,13 @@ contract PqaiUpgradeScript is Script {
         }
 
         for (uint256 i = 0; i < _members.length; i++) {
-            // Before the rest, because what has been read before costs less gas
-            bool _ready = isReady(_v2, _members[i]);
-            _printSeat(_v2, _members[i]);
-            if (_ready) {
+            Seat memory _seat = seatOf(_v2, _members[i]);
+            _printSeat(_v2, _members[i], _seat);
+            if (_seat.ready) {
                 ready_++;
-            } else if (_v2.isPqSeat(_members[i])) {
+            } else if (_seat.postQuantum) {
                 console.log("  WARNING: the registry has too little gas to check its Safes");
-            } else if (_required && _v2.canVote(_members[i])) {
+            } else if (_required && _seat.canVote) {
                 console.log("  WARNING: approved, and ECDSA controls it again");
             }
         }
@@ -426,12 +470,19 @@ contract PqaiUpgradeScript is Script {
         console.log("Members that have to register:", unregistered_);
     }
 
-    function _printSeat(EncryptionRegistryV2 _v2, address _member) internal view {
+    function _printSeat(
+        EncryptionRegistryV2 _v2,
+        address _member,
+        Seat memory _seat
+    )
+        internal
+        view
+    {
         (address _agent, bytes32 _key) = _v2.accounts(_member);
         address _voter = _agent == address(0) ? _member : _agent;
         console.log("Member", _member, "voter", _voter);
-        console.log("  ECDSA controls the member:", _v2.isEcdsaControlled(_member));
-        console.log("  ECDSA controls the voter: ", _v2.isEcdsaControlled(_voter));
+        console.log("  ECDSA controls the member:", _seat.ecdsaControlsMember);
+        console.log("  ECDSA controls the voter: ", _seat.ecdsaControlsVoter);
         console.log(
             "  X25519 key:", _key != 0, "ML-KEM key:", _v2.pqPublicKeyOf(_member).length != 0
         );

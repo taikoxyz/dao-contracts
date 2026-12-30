@@ -2,6 +2,7 @@
 pragma solidity ^0.8.17;
 
 import { PqaiUpgradeScript } from "../script/PqaiUpgrade.s.sol";
+import { Seat, SeatLib, SeatReader } from "../script/SeatReader.sol";
 import { EmergencyMultisig } from "../src/EmergencyMultisig.sol";
 import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
 import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
@@ -27,6 +28,33 @@ contract LocalUpgradeScript is PqaiUpgradeScript {
 
     function deployment() public view override returns (Deployment memory) {
         return local;
+    }
+
+    /// @dev There is no node
+    function seatOf(
+        EncryptionRegistryV2 _v2,
+        address _member
+    )
+        public
+        view
+        virtual
+        override
+        returns (Seat memory)
+    {
+        return SeatLib.read(_v2, _member);
+    }
+
+    function quantity(uint256 _number) external pure returns (string memory) {
+        return _quantity(_number);
+    }
+}
+
+/// @notice Whatever the accounts have in the EVM of the test, the node says that each seat is ready
+contract ReadySeatsScript is LocalUpgradeScript {
+    constructor(Deployment memory _local) LocalUpgradeScript(_local) { }
+
+    function seatOf(EncryptionRegistryV2, address) public pure override returns (Seat memory) {
+        return Seat(true, true, true, false, false);
     }
 }
 
@@ -1222,6 +1250,61 @@ contract PqaiUpgradeTest is PqCouncilTest {
         PqaiUpgradeScript mainnet = new PqaiUpgradeScript();
         vm.expectRevert("The DAO is not on this network");
         mainnet.run();
+    }
+
+    /// @dev The EVM of the script may not know the code of an account that has migrated
+    function test_OnlyTheNodeReadsTheSeats() public {
+        _passEmergency(_proposal1());
+        ReadySeatsScript other = new ReadySeatsScript(script.deployment());
+        (uint256 ready,) = script.check(v2, condition, council);
+        assertEq(ready, 0, "Nobody has migrated");
+
+        bytes4[3] memory reads = [
+            IEncryptionRegistryV2.isPqSeat.selector,
+            IEncryptionRegistryV2.isEcdsaControlled.selector,
+            IEncryptionRegistryV2.canVote.selector
+        ];
+        for (uint256 i; i < reads.length; i++) {
+            vm.expectCall(address(v2), abi.encodePacked(reads[i]), 0);
+        }
+        (ready,) = other.check(v2, condition, council);
+        assertEq(ready, 5);
+        other.printProposal2(v2, checks, uint64(block.timestamp + 180 days), council);
+    }
+
+    /// @dev What the node returns for the creation of the reader is what the EVM would store as its code
+    function test_TheReaderReturnsTheSeat() public {
+        _passEmergency(_proposal1());
+        for (uint256 i; i < 2; i++) {
+            for (uint256 j; j < council.length; j++) {
+                bytes memory returned = address(new SeatReader(v2, council[j])).code;
+                assertEq(returned, abi.encode(script.seatOf(v2, council[j])));
+                Seat memory seat = abi.decode(returned, (Seat));
+                assertEq(seat.ready, i == 1);
+                assertEq(seat.postQuantum, i == 1);
+                assertTrue(seat.canVote);
+                assertEq(seat.ecdsaControlsMember, i == 0);
+                assertEq(seat.ecdsaControlsVoter, i == 0);
+            }
+            _migrateCouncil();
+        }
+
+        // Only the member, or only its agent
+        vm.etch(agent, "");
+        Seat memory half = script.seatOf(v2, alice);
+        assertFalse(half.postQuantum);
+        assertFalse(half.ecdsaControlsMember);
+        assertTrue(half.ecdsaControlsVoter);
+    }
+
+    function test_WritesNumbersForTheNode() public {
+        LocalUpgradeScript local = LocalUpgradeScript(address(script));
+        assertEq(local.quantity(0), "0x0");
+        assertEq(local.quantity(9), "0x9");
+        assertEq(local.quantity(15), "0xf");
+        assertEq(local.quantity(16), "0x10");
+        assertEq(local.quantity(26_742_804), "0x1981014");
+        assertEq(local.quantity(0xabcdef0123456789), "0xabcdef0123456789");
     }
 
     function test_TheScriptRuns() public {
