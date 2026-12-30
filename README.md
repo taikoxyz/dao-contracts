@@ -148,7 +148,7 @@ The switch and the settings that come with it are DAO proposals. A standard prop
 - `requireDuration()`: the duration of the standard proposals has changed. A `StandardProposalCondition` has a fixed one, and with another one the standard multisig could be unable to create proposals.
 - `requirePermission()`: an account no longer holds a permission, or only under a condition. For a proposal that revokes the permission and grants it again with a condition.
 - `requirePqRound()`: the DAO has called `requirePqUntil()` again. It compares `pqRound()` and not the date, because a new list may keep the date. This is also how the DAO can cancel a proposal that is pending.
-- `requireMembers()`: the Signer List does not have exactly the given members. A member that the DAO adds or replaces while the proposal waits is not on the list for `requirePqUntil()`, and could not vote. Name every member here, also the ones that the proposal leaves out on purpose. If the same proposal adds or removes members, it goes after those actions.
+- `requireMembers()`: the Signer List of the registry does not have exactly the given members. A member that the DAO adds or replaces while the proposal waits is not on the list for `requirePqUntil()`, and could not vote. Name every member here, also the ones that the proposal leaves out on purpose. If the same proposal adds or removes members, it goes after those actions.
 - `requireSeats()`, which goes after `requirePqUntil()`: fewer members can vote than the approvals that one of the multisigs needs by then.
 
 If that happens, make the proposal again. The DAO does not notice a call to an address without code, so make sure that `UpgradeChecks` is deployed at the address that the proposal calls.

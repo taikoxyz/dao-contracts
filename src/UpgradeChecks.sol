@@ -28,7 +28,7 @@ contract UpgradeChecks {
     /// @notice Raised when the DAO has set or ended the requirement of post-quantum seats
     error PqRequirementChanged();
 
-    /// @notice Raised when the SignerList does not have exactly the members that the proposal was made with
+    /// @notice Raised when the SignerList of the registry does not have exactly the members that the proposal was made with
     error MembersChanged();
 
     /// @notice Raised when the members that can vote are fewer than the approvals that one of the multisigs needs
@@ -87,12 +87,13 @@ contract UpgradeChecks {
     /// @dev If the same proposal adds or removes members, this goes after those actions, and expects the result of them.
     /// @param _members All of them, also the ones that the proposal leaves out on purpose. A repeated one counts once.
     function requireMembers(
-        SignerList _signerList,
+        EncryptionRegistryV2 _registry,
         address[] calldata _members
     )
         external
         view
     {
+        SignerList _signerList = _registry.signerList();
         uint256 _count;
         for (uint256 i = 0; i < _members.length; i++) {
             if (!_signerList.isListed(_members[i])) revert MembersChanged();
