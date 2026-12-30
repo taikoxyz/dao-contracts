@@ -3,10 +3,12 @@ pragma solidity ^0.8.17;
 
 import { EmergencyMultisig } from "../src/EmergencyMultisig.sol";
 import { EncryptionRegistry } from "../src/EncryptionRegistry.sol";
+import { EncryptionRegistryV2 } from "../src/EncryptionRegistryV2.sol";
 import { Multisig } from "../src/Multisig.sol";
 import { SignerList } from "../src/SignerList.sol";
 import { UpgradeChecks } from "../src/UpgradeChecks.sol";
 import { StandardProposalCondition } from "../src/conditions/StandardProposalCondition.sol";
+import { createProxyAndCall } from "../src/helpers/proxy.sol";
 import { PqCouncilTest } from "./base/PqCouncilTest.sol";
 import { DAO } from "@aragon/osx/core/dao/DAO.sol";
 import { IDAO } from "@aragon/osx/core/dao/IDAO.sol";
@@ -216,18 +218,18 @@ contract UpgradeChecksTest is PqCouncilTest {
         if (_stranger || _named & 31 != ~_removed & 31) {
             vm.expectRevert(UpgradeChecks.MembersChanged.selector);
         }
-        checks.requireMembers(signerList, list);
+        checks.requireMembers(v2, list);
     }
 
     function test_RequiresExactlyTheMembers() public {
-        checks.requireMembers(signerList, council);
+        checks.requireMembers(v2, council);
 
         // As many as before
         _addSigner(wallet);
         _removeSigner(erin);
         _expectOtherMembers();
         council[4] = wallet;
-        checks.requireMembers(signerList, council);
+        checks.requireMembers(v2, council);
 
         // The length alone, with a repeated one
         council[4] = david;
@@ -238,14 +240,32 @@ contract UpgradeChecksTest is PqCouncilTest {
         council.pop();
         _expectOtherMembers();
         council.push(wallet);
-        checks.requireMembers(signerList, council);
+        checks.requireMembers(v2, council);
         council.push(david);
-        checks.requireMembers(signerList, council);
+        checks.requireMembers(v2, council);
+    }
+
+    /// @dev It has the same members, until the list of the registry changes
+    function test_RequiresTheMembersOfTheRegistry() public {
+        SignerList otherList = SignerList(
+            createProxyAndCall(
+                address(new SignerList()), abi.encodeCall(SignerList.initialize, (dao, council))
+            )
+        );
+        EncryptionRegistryV2 other = new EncryptionRegistryV2(otherList);
+        checks.requireMembers(other, council);
+        _removeSigner(erin);
+        checks.requireMembers(other, council);
+        _expectOtherMembers();
+        council.pop();
+        checks.requireMembers(v2, council);
+        vm.expectRevert(UpgradeChecks.MembersChanged.selector);
+        checks.requireMembers(other, council);
     }
 
     function _expectOtherMembers() internal {
         vm.expectRevert(UpgradeChecks.MembersChanged.selector);
-        checks.requireMembers(signerList, council);
+        checks.requireMembers(v2, council);
     }
 
     // In a proposal of the DAO that waits while something changes
@@ -264,9 +284,8 @@ contract UpgradeChecksTest is PqCouncilTest {
         plain[2] = IDAO.Action(address(checks), 0, seats);
         IDAO.Action[] memory actions = new IDAO.Action[](4);
         actions[0] = plain[0];
-        actions[1] = IDAO.Action(
-            address(checks), 0, abi.encodeCall(checks.requireMembers, (signerList, council))
-        );
+        actions[1] =
+            IDAO.Action(address(checks), 0, abi.encodeCall(checks.requireMembers, (v2, council)));
         actions[2] = plain[1];
         actions[3] = plain[2];
         uint256 id = _approveStandard(actions);
@@ -317,9 +336,8 @@ contract UpgradeChecksTest is PqCouncilTest {
         actions[1] = IDAO.Action(
             address(signerList), 0, abi.encodeCall(signerList.removeSigners, (removed))
         );
-        actions[2] = IDAO.Action(
-            address(checks), 0, abi.encodeCall(checks.requireMembers, (signerList, council))
-        );
+        actions[2] =
+            IDAO.Action(address(checks), 0, abi.encodeCall(checks.requireMembers, (v2, council)));
         actions[3] = IDAO.Action(
             address(v2),
             0,
