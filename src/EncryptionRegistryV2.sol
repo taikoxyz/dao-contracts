@@ -362,7 +362,7 @@ contract EncryptionRegistryV2 is IEncryptionRegistryV2, ERC165 {
     }
 
     /// @dev A Safe is controlled by ECDSA keys if the owners that they control reach its threshold, or if it has a module enabled. Any other account with code is taken as post-quantum, because its signers cannot be known from here. This includes an EOA that retired its first key: the new one may be an ECDSA key too (EIP-8141), and it is not readable from another contract. People have to review the accounts of a seat before the DAO approves it, and the ones that its member appoints later.
-    /// The fallback handler of a Safe is not checked. A Safe passes the calls that it does not know to this contract, which also answers for it when another Safe asks for its signature (EIP-1271). With an unusual handler, an outsider could sign for the Safe, or call that handler as the Safe. So people have to review the handler of each Safe too: the member, the agent, and the owners that are Safes.
+    /// The fallback handler of a Safe is not checked. A Safe passes the calls that it does not know to that handler, which also answers for it when another Safe asks for its signature (EIP-1271). With an unusual handler, an outsider could sign for the Safe, or call that handler as the Safe. So people have to review the handler of each Safe too: the member, the agent, and the owners that are Safes.
     function _isEcdsaControlled(
         address _account,
         uint256 _depth
